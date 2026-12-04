@@ -19,7 +19,7 @@ test('no-cover first emitted report section starts a new page in either paper si
     const paras=xml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)||[];
     const first=paras.find(x=>x.includes('w:name="report_summary"'));
     assert.match(first,/<w:pageBreakBefore\/>/);
-    assert.match(xml,/<w:titlePg/);assert.match(xml,/w:start="1"/);
+    assert.match(xml,/<w:titlePg/);assert.doesNotMatch(xml,/w:start=/);
     p.project.cover.enabled=true;
     assert.ok(createReportPlan(p,{paperSize}).reportSections.every(s=>s.pageBreakBefore===false));
     const covered=await JSZip.loadAsync(await exportDocx(p,{paperSize}));
@@ -75,7 +75,8 @@ test('visual Word structures retain editable text, tab alignment, shaded code, b
   assert.ok(xml.includes('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H'));
   const footer=await zip.file('word/footer2.xml').async('string'),header=await zip.file('word/header2.xml').async('string');
   for(const text of[footer,header]){assert.match(text,/<w:tab w:val="right"/);assert.match(text,/<w:tab\/>/);assert.match(text,/<w:pBdr>/);}
-  assert.match(footer,/SECTIONPAGES/);assert.match(xml,/SEQ Figure/);
+  assert.match(footer,/NUMPAGES/);assert.match(xml,/SEQ Figure/);
+  assert.doesNotMatch(footer,/SECTIONPAGES/);assert.doesNotMatch(xml,/w:start=/,'no numbering restart: the cover counts as page 1');
 });
 
 test('no-cover first-page header avoids duplicate logos without suppressing page-one footer',async()=>{
@@ -88,5 +89,5 @@ test('no-cover first-page header avoids duplicate logos without suppressing page
   const headers=await Promise.all(Object.keys(zip.files).filter(n=>/^word\/header.*\.xml$/.test(n)).map(n=>zip.file(n).async('string')));
   assert.ok(headers.some(x=>!(x.includes('<a:blip '))));assert.ok(headers.some(x=>(x.match(/<a:blip /g)||[]).length===2));
   const footers=await Promise.all(Object.keys(zip.files).filter(n=>/^word\/footer.*\.xml$/.test(n)).map(n=>zip.file(n).async('string')));
-  assert.ok(footers.every(x=>x.includes('SECTIONPAGES')&&x.includes('PAGE')));
+  assert.ok(footers.every(x=>x.includes('NUMPAGES')&&x.includes('PAGE')));
 });

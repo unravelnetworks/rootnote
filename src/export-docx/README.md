@@ -16,7 +16,7 @@ Call it only with a project that has passed the shared validator for its schema 
 
 - Real Word styles: Title, Heading 1 and 2, Body, Code and Caption. Code text is kept exactly (leading hyphens, spaces and tabs included). Empty optional sections are left out.
 - A findings summary with links to each finding through stable bookmarks (independent of the visible, order-derived finding IDs). Turning the summary off also removes the links back to it.
-- Figure captions numbered with `SEQ Figure` fields that carry cached values; there is no forced update-fields-on-open setting. The footer uses `PAGE` and `SECTIONPAGES`. After editing figures in Word, the fields may need updating.
+- Figure captions numbered with `SEQ Figure` fields that carry cached values; there is no forced update-fields-on-open setting. The footer uses `PAGE` and `NUMPAGES` with one page numbering for the whole document: an unnumbered cover counts as page 1. After editing figures in Word, the fields may need updating.
 - A cover page in its own section with an empty header and footer; body page numbers start at 1 after it. Without a cover, the first report section starts on a new page after the title block.
 - Each finding starts on a new page. Short text sections (an estimated six lines or fewer) are kept together; this is a bounded estimate, not a guarantee of Word's line count.
 
