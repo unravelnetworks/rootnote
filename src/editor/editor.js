@@ -8,11 +8,11 @@ import {
   createEmptyProject, openProjectFile, openProjectData, repairCountersText, decodeImageInBrowser, sanitizeText, sanitizeLine, savedSize,
   findingId, imageId, resolveFindingPrefix, defaultFormats, screenshotRefs, textBlock, imageBlock, newBlockId, detailsTextLength,
   LIMITS, megabytes, SEVERITIES, SCORING_MODES, LABEL_KEYS_V6, projectFromSettings, SETTINGS_KEPT, SETTINGS_DROPPED,
-  CUSTOM_LIMITS, customKey, newCustomSectionId, cweErrors, capUnits,
+  CUSTOM_LIMITS, customKey, newCustomSectionId, cweErrors, capUnits, findingSectionKey,
   FINDING_STATUSES, ENGAGEMENT_STATUSES, REFERENCE_LIMITS, referenceTitleErrors, referenceUrlErrors,
 } from '../app/project.js';
 import { h, icon, confirmDialog, choiceDialog, textDialog, downloadBytes, readFileBytes, setRuntimeStyle } from './dom.js';
-import { createEmptyLibrary, openLibraryFile, checkLibrary, serializeLibrary, entryFromFinding, findingFromEntry, mergeLibraries, capEntryName, LIBRARY_LIMITS, LIBRARY_VERSION } from '../app/library.js';
+import { createEmptyLibrary, openLibraryFile, checkLibrary, serializeLibrary, entryFromFinding, findingFromEntry, mergeLibraries, capEntryName, LIBRARY_LIMITS, LIBRARY_VERSION, customSectionTextCount } from '../app/library.js';
 import { STARTER_LIBRARY, countPrompts } from '../app/starter-library.js';
 import { countNameTokens, fillEntry, nameFields, findName, defaultTicks, replaceMatches, REVERSE_MAX } from '../app/name-tokens.js';
 import { importImageBytes, imageFilesFrom, imageTooLarge } from './images.js';
@@ -708,10 +708,19 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       h('input', { type: 'checkbox', checked: obj[key], ...attrs, onchange: (e) => { if (!setField(obj, key, e.target.checked)) e.target.checked = obj[key]; else onChange?.(); } }),
       ' ', label);
   }
-  function formatSelect(obj, key, onChange) {
-    return h('select', { class: 'format', 'aria-label': 'Text format', onchange: (e) => { if (!setField(obj, key, e.target.value)) e.target.value = obj[key]; else onChange?.(); } },
+  /** Plain, Formatted (bold, lists, sub-headings) or Code. Switching never rewrites the text:
+   * Formatted reads the same characters as formatting, Plain shows them as typed. */
+  function formatSelect(obj, key, onChange, { code = true, label = 'Text format' } = {}) {
+    return h('select', { class: 'format', 'aria-label': label, 'data-format': key, onchange: (e) => { if (!setField(obj, key, e.target.value)) e.target.value = obj[key]; else onChange?.(); } },
       h('option', { value: 'plain', selected: obj[key] === 'plain' }, 'Plain text'),
-      h('option', { value: 'code', selected: obj[key] === 'code' }, 'Code (verbatim, monospace)'));
+      h('option', { value: 'rich', selected: obj[key] === 'rich' }, 'Formatted (bold, lists, headings)'),
+      code ? h('option', { value: 'code', selected: obj[key] === 'code' }, 'Code (verbatim, monospace)') : null);
+  }
+  /** The short reminder shown under a field set to Formatted or Code. */
+  function formatHint(format) {
+    if (format === 'code') return h('span', { class: 'hint' }, 'Exported exactly as typed, in a monospace style.');
+    if (format === 'rich') return h('span', { class: 'hint', 'data-testid': 'rich-hint' }, 'Formatted: **bold**, *italic*, `code`, lines starting "- " or "1. " are lists, "### " is a small heading. Anything else stays as typed.');
+    return null;
   }
   /** Up/down buttons that swap list[k] with a neighbour; reordering never changes the size. */
   function moveIn(list, k, delta, after) {
@@ -854,10 +863,10 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
           logoEditor('testerLogo', 'Your logo'),
           logoEditor('clientLogo', 'Client logo'))),
       card([rs('executiveSummary').label, ' ', hiddenNote('report', 'executiveSummary')],
-        field('Text', textArea(p, 'executiveSummary', { rows: 8, 'aria-label': rs('executiveSummary').label }), 'Plain text. A blank line starts a new paragraph; a line starting with "- " is a bullet.')),
+        reportProse('executiveSummary', 8, 'Plain text: a blank line starts a new paragraph; a line starting with "- " is a bullet.')),
       card([rs('engagement').label, ' ', hiddenNote('report', 'engagement')], engagementEditor()),
       card([rs('scope').label, ' ', hiddenNote('report', 'scope')],
-        field('Text', textArea(p, 'scope', { rows: 5, 'aria-label': rs('scope').label }))),
+        reportProse('scope', 5)),
       card([rs('ratingMethod').label, ' ', hiddenNote('report', 'ratingMethod')], ratingMethodEditor(rs('ratingMethod'))),
       card('Your own sections', customSectionsEditor()));
   }
@@ -929,6 +938,99 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     });
   }
 
+  /** The name of a finding custom section: the definition and its layout row change together. */
+  function findingSectionTitleInput(c, attrs = {}) {
+    return h('input', {
+      type: 'text', value: c.title, maxlength: CUSTOM_LIMITS.title, ...attrs,
+      oninput: (e) => {
+        const t = capUnits(sanitizeLine(e.target.value), CUSTOM_LIMITS.title).trim();
+        const row = doc.project.sections.finding.find((s) => s.key === findingSectionKey(c.id));
+        const prev = c.title;
+        if (!t || !row || t === prev) return;
+        if (!change(() => { c.title = t; row.label = t; }, () => { c.title = prev; row.label = prev; })) e.target.value = prev;
+      },
+      onblur: (e) => { e.target.value = c.title; },
+    });
+  }
+  /** Ready-made names for your own finding sections; each starts empty in every finding. */
+  const FINDING_SECTION_PRESETS = ['Result', 'Steps to reproduce', 'Root cause', 'Mappings'];
+  function findingSectionsAdd() {
+    const p = doc.project;
+    const full = p.findingCustomSections.length >= LIMITS.findingSections;
+    const add = (title) => {
+      if (doc.project.findingCustomSections.length >= LIMITS.findingSections) return;
+      const c = { id: newCustomSectionId(), title };
+      const row = { key: findingSectionKey(c.id), label: title, enabled: true };
+      const list = doc.project.sections.finding;
+      if (!change(() => { doc.project.findingCustomSections.push(c); list.push(row); },
+        () => { doc.project.findingCustomSections.splice(doc.project.findingCustomSections.indexOf(c), 1); list.splice(list.indexOf(row), 1); })) return;
+      renderMain();
+      const input = document.querySelector(`[data-testid=sections-finding] input[data-key="${CSS.escape(row.key)}"]`);
+      input?.focus();
+      input?.select();
+    };
+    return card('Your own finding sections', h('div', { class: 'field', 'data-testid': 'finding-sections-add' },
+      h('p', { class: 'hint' }, 'Sections every finding gets, such as a result or a root cause. Each finding fills in its own text; a section left empty is not printed in that finding. Rename, reorder or hide them in the list above.'),
+      h('div', { class: 'row wrap' },
+        ...FINDING_SECTION_PRESETS.map((t) => h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'finding-section-preset', onclick: () => add(t) }, `Add "${t}"`)),
+        h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'finding-section-add', onclick: () => add('New section') }, 'Add a section')),
+      full ? h('span', { class: 'hint' }, `Limit of ${LIMITS.findingSections} sections.`) : null));
+  }
+  /** Deletes a finding custom section with its text in every finding, after saying how many
+   * findings hold text in it. One Undo restores the section, its place and every text. */
+  async function removeFindingSection(c, after) {
+    // The question is about this project as it is now: a New, Open or any edit while it is open
+    // ends it, so consent is never applied to another project or to changed text.
+    const gen = generation;
+    const rev = revision;
+    const p = doc.project;
+    const changed = () => gen !== generation || rev !== revision || doc.project !== p || !p.findingCustomSections.includes(c);
+    const STALE = `The section "${c.title}" was not deleted: the project changed while the question was open.`;
+    const holding = doc.findings.filter((f) => /\S/.test(f.sectionText?.[c.id]?.text ?? '')).length;
+    const offer = await confirmRemoval(holding > 0,
+      `Delete the section "${c.title}" and its text in ${holding} finding${holding === 1 ? '' : 's'}?`, 'Delete section');
+    if (offer === null) return;
+    if (changed()) { say(STALE, 'error'); return; }
+    if (holding > 0 && offer) {
+      if (!await confirmDialog(`Delete the section "${c.title}"? ${holding} finding${holding === 1 ? ' has' : 's have'} text in it. You can undo this right after.`, 'Delete section')) return;
+      if (changed()) { say(STALE, 'error'); return; }
+    }
+    const k = p.findingCustomSections.indexOf(c);
+    const list = p.sections.finding;
+    const at = list.findIndex((s) => s.key === findingSectionKey(c.id));
+    if (k < 0 || at < 0) return;
+    const def = structuredClone(c), row = structuredClone(list[at]);
+    const texts = doc.findings.flatMap((f) => (f.sectionText && Object.hasOwn(f.sectionText, c.id) ? [[f.id, structuredClone(f.sectionText[c.id])]] : []));
+    p.findingCustomSections.splice(k, 1);
+    list.splice(at, 1);
+    for (const f of doc.findings) if (f.sectionText) delete f.sectionText[c.id];
+    markDirty();
+    after?.();
+    renderMain();
+    if (!offer) return;
+    offerUndo(`Deleted the section "${short(def.title)}".`, () => {
+      const q = doc.project;
+      if (q.findingCustomSections.length >= LIMITS.findingSections) return `the report already has ${LIMITS.findingSections} finding sections.`;
+      if (q.findingCustomSections.some((x) => x.id === def.id) || [...q.customSections].some((x) => x.id === def.id)) return 'a section with that id exists.';
+      const missing = texts.filter(([fid]) => !doc.findings.some((f) => f.id === fid));
+      const apply = () => {
+        q.findingCustomSections.splice(Math.min(k, q.findingCustomSections.length), 0, structuredClone(def));
+        q.sections.finding.splice(Math.min(at, q.sections.finding.length), 0, structuredClone(row));
+        for (const [fid, v] of texts) { const f = doc.findings.find((x) => x.id === fid); if (f) f.sectionText[def.id] = structuredClone(v); }
+      };
+      const undo = () => {
+        q.findingCustomSections.splice(q.findingCustomSections.findIndex((x) => x.id === def.id), 1);
+        q.sections.finding.splice(q.sections.finding.findIndex((x) => x.key === row.key), 1);
+        for (const f of doc.findings) delete f.sectionText[def.id];
+      };
+      if (missing.length) return 'findings that held its text were removed since.';
+      const over = texts.find(([fid, v]) => { const f = doc.findings.find((x) => x.id === fid);
+        return Object.values(f.sectionText).reduce((n, x) => n + x.text.length, 0) + v.text.length > LIMITS.sectionTextPerFinding; });
+      if (over) return `a finding's own sections would hold more than ${LIMITS.sectionTextPerFinding.toLocaleString('en')} characters together.`;
+      return change(apply, undo) || BUDGET_REASON;
+    }, () => renderMain(), null);
+  }
+
   /** A labelled group of settings that opens on request and stays open across redraws. */
   function disclose(key, title, summary, ...children) {
     const d = h('details', { class: 'disclose', 'data-testid': `disclose-${key}`, open: disclosed.has(key) },
@@ -956,6 +1058,19 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
   // "How findings are rated" (schema v5, R5 B2): authored text. The default for the current
   // scoring mode is filled only when asked, and replacing written text asks first; changing
   // the scoring mode never rewrites it.
+  /** Executive summary or scope: its text and its format (plain or formatted). */
+  function reportProse(key, rows, plainHint = null) {
+    const p = doc.project;
+    const box = h('div', { class: 'field', 'data-testid': `prose-${key}` });
+    const redraw = () => box.replaceChildren(
+      h('div', { class: 'row sect-head' }, h('span', { class: 'label' }, 'Text'), h('span', { class: 'spacer' }),
+        formatSelect(p.reportFormats, key, () => { redraw(); fitAll(); }, { code: false, label: `${sectionConfig('report', key).label} format` })),
+      textArea(p, key, { rows, 'aria-label': sectionConfig('report', key).label }),
+      // replaceChildren prints null as text, unlike h(): spread an empty list instead.
+      ...(p.reportFormats[key] === 'rich' ? [formatHint('rich')] : plainHint ? [h('span', { class: 'hint' }, plainHint)] : []));
+    redraw();
+    return box;
+  }
   function ratingMethodEditor(section) {
     const p = doc.project;
     const area = textArea(p.ratingMethod, 'text', { rows: 10, 'aria-label': section.label, 'data-testid': 'rating-method' });
@@ -975,9 +1090,12 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     return h('div', { class: 'field' },
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'secondary', 'data-testid': 'rating-method-fill', onclick: fill }, `Fill with the default for ${SCORING_MODE_TEXT[p.scoring.mode]}`),
-        h('span', { class: 'hint' }, section.enabled ? '' : 'Off in Sections & scoring; filling it switches it on.')),
+        h('span', { class: 'hint' }, section.enabled ? '' : 'Off in Sections & scoring; filling it switches it on.'),
+        h('span', { class: 'spacer' }),
+        formatSelect(p.reportFormats, 'ratingMethod', () => render(), { code: false, label: `${section.label} format` })),
       area,
-      h('span', { class: 'hint' }, 'Plain text, printed as its own section. Empty text prints nothing. It is not updated when you change the scoring mode.'));
+      p.reportFormats.ratingMethod === 'rich' ? formatHint('rich') : null,
+      h('span', { class: 'hint' }, 'Printed as its own section. Empty text prints nothing. It is not updated when you change the scoring mode.'));
   }
 
   function logoEditor(role, title) {
@@ -1126,13 +1244,18 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       const order = pinned ? list.filter((s) => s !== pinned) : list;
       const box = h('ol', { class: 'sections', 'data-testid': `sections-${group}` });
       const customOf = (s) => (p.customSections ?? []).find((c) => customKey(c.id) === s.key);
+      const findingOwn = (s) => (p.findingCustomSections ?? []).find((c) => findingSectionKey(c.id) === s.key);
       const fields = (s, k) => [
         checkbox(s, 'enabled', 'Show', { 'aria-label': `Show ${s.label}` }),
         customOf(s) ? customTitleInput(customOf(s), { 'aria-label': `Name of section ${k + 1}`, 'data-key': s.key })
-          : labelInput(s, 'label', { 'aria-label': `Name of section ${k + 1}`, 'data-key': s.key }),
+          : findingOwn(s) ? findingSectionTitleInput(findingOwn(s), { 'aria-label': `Name of section ${k + 1}`, 'data-key': s.key })
+            : labelInput(s, 'label', { 'aria-label': `Name of section ${k + 1}`, 'data-key': s.key }),
         customOf(s) ? h('span', { class: 'hint' }, 'Your own section. Text edited in Details & cover.')
-          : SECTION_HELP[s.key] ? h('span', { class: 'hint' }, SECTION_HELP[s.key]) : null,
-        h('span', { class: 'spacer' })];
+          : findingOwn(s) ? h('span', { class: 'hint' }, 'Your own section.')
+            : SECTION_HELP[s.key] ? h('span', { class: 'hint' }, SECTION_HELP[s.key]) : null,
+        h('span', { class: 'spacer' }),
+        findingOwn(s) ? h('button', { type: 'button', class: 'ghost small-btn', 'data-testid': 'finding-section-remove', 'aria-label': `Delete section ${s.label}`,
+          onclick: () => removeFindingSection(findingOwn(s), redraw) }, 'Delete') : null];
       const moved = () => { if (pinned) list.splice(0, list.length, pinned, ...order); redraw(); };
       const redraw = () => box.replaceChildren(
         ...(pinned ? [h('li', { class: 'row pinned', 'data-testid': 'pinned-contents' }, ...fields(pinned, 0))] : []),
@@ -1163,6 +1286,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
         h('span', { class: 'hint' }, 'Your own entries, printed as typed. Empty values are left out. They do not change the rating or status counts.'))),
       sectionList('report', 'Report sections (in order)'),
       sectionList('finding', 'Sections of each finding (in order)'),
+      findingSectionsAdd(),
       disclose('labels', 'Rename the words the report uses', 'Headings, captions, cover and footer words',
         h('div', { class: 'grid2', 'data-testid': 'labels' }, ...LABEL_KEYS_V6.map((k) => field(LABEL_TEXT[k], labelInput(p.labels, k, { 'data-key': k }))))));
   }
@@ -1277,7 +1401,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const f = {
       id: findingId(doc.project.nextFindingNumber++), title: '', rating: null, cvss: null, affectedAssets: [],
       description: '', details: [], impact: '', threat: '', recommendation: '', formats: defaultFormats(), evidence: [], status: 'open',
-      cwe: '', vulnerabilityType: '',
+      cwe: '', vulnerabilityType: '', sectionText: {},
     };
     doc.findings.push(f);
     if (!fits()) {
@@ -1897,11 +2021,12 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       // focused or hovered; they never depend on hover alone.
       const el = h('div', { class: 'block block-text', dataset: { block: b ? b.id : '' } },
         b ? h('div', { class: 'row small block-head' },
-          h('span', { class: 'kind' }, icon(b.format === 'code' ? 'code' : 'text', 'icon sm'), b.format === 'code' ? 'Code · exported exactly as typed' : 'Text'), h('span', { class: 'spacer' }),
+          h('span', { class: 'kind' }, icon(b.format === 'code' ? 'code' : 'text', 'icon sm'), b.format === 'code' ? 'Code · exported exactly as typed' : b.format === 'rich' ? 'Formatted text' : 'Text'), h('span', { class: 'spacer' }),
           h('span', { class: 'block-tools' },
             h('button', { type: 'button', class: 'ghost iconbtn', 'data-testid': 'block-copy', 'aria-label': 'Copy this block\'s text', title: 'Copy text', onclick: () => copyText(b.text, 'text') }, icon('copy')),
             blockMenu('text block', f.details, k, 'text block', redrawAll, [
-              [b.format === 'code' ? 'Change to plain text' : 'Change to code (exactly as typed)', () => { if (setField(b, 'format', b.format === 'code' ? 'plain' : 'code')) { redrawAll(); details.querySelector(`[data-block="${b.id}"] textarea`)?.focus(); } }, { 'data-testid': 'block-format' }],
+              ...(b.format !== 'rich' ? [['Change to formatted text', () => { if (setField(b, 'format', 'rich')) { redrawAll(); details.querySelector(`[data-block="${b.id}"] textarea`)?.focus(); } }, { 'data-testid': 'block-to-rich' }]] : []),
+              [b.format === 'plain' ? 'Change to code (exactly as typed)' : 'Change to plain text', () => { if (setField(b, 'format', b.format === 'plain' ? 'code' : 'plain')) { redrawAll(); details.querySelector(`[data-block="${b.id}"] textarea`)?.focus(); } }, { 'data-testid': 'block-format' }],
               doc.findings.length > 1 ? ['Move to another finding…', () => moveToFinding(f, { from: 'details', block: b }, redrawAll), { 'data-testid': 'move-finding-open' }] : null],
               remove))) : null,
         area);
@@ -1938,7 +2063,42 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       const redraw = () => box.replaceChildren(
         h('div', { class: 'row sect-head' }, heading(key), h('span', { class: 'spacer' }), formatSelect(f.formats, key, () => { redraw(); fitAll(); })),
         textArea(f, key, { rows: 3, code: f.formats[key] === 'code', 'data-testid': key, 'aria-label': fs(key).label }),
-        ...(f.formats[key] === 'code' ? [h('span', { class: 'hint' }, 'Exported exactly as typed, in a monospace style.')] : []));
+        ...[formatHint(f.formats[key])].filter(Boolean));
+      redraw();
+      return box;
+    };
+    // A finding custom section (one layout for every finding): this finding's text and format.
+    // The value is stored once the finding has text or a chosen format.
+    const customSection = (s) => {
+      const id = s.key.slice(5);
+      const box = h('div', { class: 'field', dataset: { section: s.key } });
+      const entry = () => f.sectionText[id] ?? { text: '', format: 'plain' };
+      // All of a finding's own-section text (hidden sections too) fits in LIMITS.sectionTextPerFinding;
+      // an edit that would grow past it is refused and the box keeps the stored text.
+      const put = (next) => {
+        const others = Object.entries(f.sectionText).reduce((n, [k, v]) => n + (k === id ? 0 : v.text.length), 0);
+        if (others + next.text.length > LIMITS.sectionTextPerFinding && next.text.length > entry().text.length) {
+          say(`Not added: this finding's own sections can hold ${LIMITS.sectionTextPerFinding.toLocaleString('en')} characters together (${others.toLocaleString('en')} are in its other sections).`, 'error');
+          return false;
+        }
+        return setField(f.sectionText, id, next);
+      };
+      const redraw = () => {
+        const cur = entry();
+        box.replaceChildren(
+          h('div', { class: 'row sect-head' }, heading(s.key), h('span', { class: 'spacer' }),
+            h('select', { class: 'format', 'aria-label': `${s.label} format`, 'data-format': s.key,
+              onchange: (e) => { if (!put({ ...entry(), format: e.target.value })) e.target.value = entry().format; else { redraw(); fitAll(); } } },
+              ...[['plain', 'Plain text'], ['rich', 'Formatted (bold, lists, headings)'], ['code', 'Code (verbatim, monospace)']].map(([v, t]) => h('option', { value: v, selected: cur.format === v }, t)))),
+          h('textarea', { rows: 3, class: cur.format === 'code' ? 'code autogrow' : 'autogrow', maxlength: LIMITS.text, spellcheck: cur.format === 'code' ? 'false' : null,
+            value: cur.text, 'data-testid': `custom-section-${id}`, 'aria-label': s.label,
+            oninput: (e) => {
+              const clean = sanitizeText(e.target.value).slice(0, LIMITS.text);
+              if (!put({ ...entry(), text: clean })) { e.target.value = entry().text; return; }
+              if (clean !== e.target.value) e.target.value = clean;
+            } }),
+          ...[formatHint(cur.format)].filter(Boolean));
+      };
       redraw();
       return box;
     };
@@ -1955,6 +2115,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       if (s.key === 'details') return details;
       if (s.key === 'evidence') return galleryBox;
       if (s.key === 'references') return referencesEditor(f, s.label);
+      if (s.key.startsWith('fsec-')) return customSection(s);
       return textSection(s.key);
     });
 
@@ -2433,9 +2594,16 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const STALE = 'Not saved to the library: the report or the library changed while the dialog was open.';
     const linked = libraryLinks.get(f.id);
     const existing = linked && library.entries.find((e) => e.id === linked);
+    // The library keeps a finding's own fields, not the report's custom sections: said before saving.
+    const customCount = customSectionTextCount(f);
+    const customNote = customCount ? ` Its text in ${customCount} of your own section${customCount === 1 ? '' : 's'} is not saved: the library keeps only the finding's standard fields.` : '';
     let id;
+    if (!existing && customCount) {
+      if (!await confirmDialog(`Save "${f.title || '(untitled)'}" to the library?${customNote}`, 'Save to library')) return;
+      if (stale()) { say(STALE, 'error'); return; }
+    }
     if (existing) {
-      const choice = await choiceDialog(`"${existing.name}" in the library came from this finding.`, [
+      const choice = await choiceDialog(`"${existing.name}" in the library came from this finding.${customNote}`, [
         { value: 'replace', label: 'Replace that entry' }, { value: 'new', label: 'Save as a new entry' }]);
       if (!choice) return;
       if (stale()) { say(STALE, 'error'); return; }

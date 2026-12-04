@@ -8,12 +8,12 @@ The step-by-step guide is in `guide.html` in this folder (it works offline) and 
 
 1. Open `rootnote.html` in current **Google Chrome**, **Microsoft Edge** or **Firefox** (double-click it, or drag it into a browser window). See *Browsers* below for what differs between them.
 2. Choose **New report**, or **Open a project** to continue a saved one. To see a finished report first, choose **Open the sample**: it is built into Rootnote and uses a fictional client and synthetic evidence. The same project is included as `sample-project.rootnote.json`, and `sample-report.docx` is the Word file it produces. `sample-project-cvss40.rootnote.json` and `sample-report-cvss40.docx` are the same report scored with CVSS 4.0 instead of 3.1.
-3. Fill in **Details & cover**. In **Sections & scoring**, choose the report sections, their order and names, add up to 10 of your own sections, and pick the scoring: severity, risk or CVSS (3.1 or 4.0 Base), alone or with CVSS.
+3. Fill in **Details & cover**. In **Sections & scoring**, choose the report sections, their order and names, add up to 10 of your own report sections and up to 12 sections every finding gets, and pick the scoring: severity, risk or CVSS (3.1 or 4.0 Base), alone or with CVSS.
 4. Click **New finding** for each finding. Set the rating (or use the CVSS calculator), affected assets, status, vulnerability type and CWE, then write the sections.
 5. In **Additional details**, write the steps and put screenshots between the text where they belong:
    - **paste** a screenshot (for example Win+Shift+S, then Ctrl+V); it goes after the text box you are in
    - **drop** PNG/JPEG files onto the finding, or use the insert buttons between blocks
-   - each text block has a copy button and a **⋯** menu (move up or down, plain text or code, remove); **?** shows the formatting help
+   - each text block has a copy button and a **⋯** menu (move up or down, plain text, formatted or code, remove); **?** shows the formatting help
    - **Copy as text** in a finding's **⋯** menu copies the whole finding
 6. Give each screenshot a caption. Use **Black out or crop…** to hide anything sensitive (see *Screenshot editing*).
 7. **Save** (Ctrl+S) regularly. See *Saving and backups*.
@@ -111,7 +111,7 @@ Tested up to 150 findings, 400 screenshots and a 256 MB project file, on Windows
 - One section per finding, starting on a new page (a long finding continues over further pages), with its rating, status, vulnerability type and CWE. You choose which sections appear, their order and their names in **Sections & scoring**. Empty optional sections are left out:
   - affected assets, description, additional details, impact, threat, recommendation, references
   - additional details keep your text and screenshots in the order you placed them; screenshots are numbered and captioned
-- Each text section can be **plain text** or **code** (monospace, kept exactly as typed).
+- Finding text sections can be **plain text**, **formatted** (bold, italic, inline code, bullet and numbered lists, small headings) or **code** (monospace, kept exactly as typed). The executive summary, scope and rating explanation can be plain text or formatted.
 - Real Word styles: Title, Heading 1/2, Body, Code, Caption. Figure numbers and "Page X of Y" are Word fields.
 
 **Formatting in plain-text fields:** a blank line starts a new paragraph, and a line starting with `- ` becomes a bullet. Code fields are kept exactly as typed.

@@ -11,7 +11,7 @@ import { LIMITS, SEVERITIES, FORMAT_KEYS, findingId, newBlockId, defaultFormats,
 import { parseCvss31, parseCvss40 } from '../scoring/index.js';
 
 export const LIBRARY_FORMAT = 'fieldnote-library';
-export const LIBRARY_VERSION = 4;
+export const LIBRARY_VERSION = 5;
 export const LIBRARY_LIMITS = Object.freeze({ fileBytes: 5242880, entries: 500, name: 120, appVersion: 32 });
 
 const ENTRY_ID = /^L-[0-9a-f]{32}$/;
@@ -84,9 +84,12 @@ export function libraryErrors(data) {
   if (!plainObject(data)) return ['file: not a library file'];
   for (const k of Object.keys(data)) if (!FILE_KEYS.includes(k)) err('file', `unknown field "${k}"`);
   if (data.format !== LIBRARY_FORMAT) return ['file: not a finding library (missing format marker)'];
-  if (![1, 2, 3, 4].includes(data.libraryVersion)) return [Number.isInteger(data.libraryVersion) && data.libraryVersion > LIBRARY_VERSION
+  if (![1, 2, 3, 4, 5].includes(data.libraryVersion)) return [Number.isInteger(data.libraryVersion) && data.libraryVersion > LIBRARY_VERSION
     ? `file: saved by a newer version (library ${data.libraryVersion}); this build reads library ${LIBRARY_VERSION}` : 'file: unsupported libraryVersion'];
-  const entryKeys = data.libraryVersion === 1 ? ENTRY_KEYS_V1 : data.libraryVersion === 2 ? ENTRY_KEYS_V2 : ENTRY_KEYS_V3; // v4 entries have the v3 fields
+  const entryKeys = data.libraryVersion === 1 ? ENTRY_KEYS_V1 : data.libraryVersion === 2 ? ENTRY_KEYS_V2 : ENTRY_KEYS_V3; // v4 and v5 entries have the v3 fields
+  // Library v5 adds rich (formatted text) to the formats; v1-v4 keep plain or code.
+  const formatOk = (f) => f === 'plain' || f === 'code' || (data.libraryVersion >= 5 && f === 'rich');
+  const formatRule = data.libraryVersion >= 5 ? 'must be plain, code or rich' : 'must be plain or code';
   if (own(data, 'appVersion') && (typeof data.appVersion !== 'string' || data.appVersion.length > LIBRARY_LIMITS.appVersion || XML_INVALID.test(data.appVersion))) err('appVersion', 'invalid');
   if (own(data, 'savedAt') && !validTimestamp(data.savedAt)) err('savedAt', 'must be a valid ISO date-time');
   if (!Array.isArray(data.entries)) { err('entries', 'must be a list'); return errors; }
@@ -122,7 +125,7 @@ export function libraryErrors(data) {
       if (!plainObject(e.formats)) err(`${path}.formats`, 'must be an object');
       else {
         for (const k of Object.keys(e.formats)) if (!FORMAT_KEYS.includes(k)) err(`${path}.formats`, `unknown field "${k}"`);
-        for (const k of FORMAT_KEYS) if (e.formats[k] !== 'plain' && e.formats[k] !== 'code') err(`${path}.formats.${k}`, 'must be plain or code');
+        for (const k of FORMAT_KEYS) if (!formatOk(e.formats[k])) err(`${path}.formats.${k}`, formatRule);
       }
     }
     if (own(e, 'details')) {
@@ -136,7 +139,7 @@ export function libraryErrors(data) {
           if (b.type !== 'text') err(`${at}.type`, 'must be text (library entries hold no screenshots)');
           if (typeof b.text !== 'string') err(`${at}.text`, 'must be text');
           else { total += b.text.length; if (XML_INVALID.test(b.text)) err(`${at}.text`, 'contains characters that cannot be written to Word'); }
-          if (b.format !== 'plain' && b.format !== 'code') err(`${at}.format`, 'must be plain or code');
+          if (!formatOk(b.format)) err(`${at}.format`, formatRule);
         });
         if (total > LIMITS.text) err(`${path}.details`, `text blocks total ${total} characters; the limit is ${LIMITS.text}`);
       }
@@ -170,6 +173,10 @@ export function checkLibrary(library, appVersion) {
   return errors;
 }
 
+/** How many of a finding's custom sections hold text (hidden ones included). The library does
+ * not keep custom-section text, so saving says so first. */
+export const customSectionTextCount = (finding) => Object.values(finding?.sectionText ?? {}).filter((v) => typeof v?.text === 'string' && v.text.trim()).length;
+
 /** A library entry from a project finding: everything except its id and screenshots.
  * Text is copied as typed; nothing is sanitized or anonymised. */
 export function entryFromFinding(finding, { id = newEntryId(), name } = {}) {
@@ -201,6 +208,7 @@ export function findingFromEntry(entry, number) {
   f.status = 'open';
   f.cwe = entry.cwe ?? '';
   f.vulnerabilityType = entry.vulnerabilityType ?? '';
+  f.sectionText = {}; // custom-section text is not kept in the library
   if (entry.references?.length) f.references = entry.references.map((r) => ({ title: r.title, url: r.url }));
   return f;
 }

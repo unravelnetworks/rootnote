@@ -37,6 +37,37 @@ function paragraphs(value, format = 'plain',keepTogether=false) {
       ...(bullet ? {numbering:{reference:'body-bullets',level:0}} : {}) });
   });
 }
+// Rich (formatted) text from its parsed tree: bold and italic runs, inline code in the CodeChar
+// character style, line breaks, bullet and numbered lists (each numbered list restarts at 1),
+// and sub-headings one level below the section heading. Text is never read as markup here.
+let listInstance = 0;
+function richRuns(inlines, mark = {}) {
+  return inlines.flatMap((n) => {
+    if (n.type === 'br') return [new TextRun({ break: 1 })];
+    // Tabs become Word tab runs in text and inline code alike; code keeps any bold or italic around it.
+    const split = (text, extra) => text.split('\t').flatMap((part, i) => [...(i ? [new TextRun({ children: [new Tab()], ...mark, ...extra })] : []), ...(part ? [new TextRun({ text: part, ...mark, ...extra })] : [])]);
+    if (n.type === 'code') return split(n.text, { style: 'CodeChar' });
+    if (n.type === 'text') return split(n.text, {});
+    return richRuns(n.children, { ...mark, ...(n.type === 'bold' ? { bold: true } : { italics: true }) });
+  });
+}
+const inlineBlank = (inlines) => !inlines.some((n) => (n.type === 'text' || n.type === 'code') ? n.text.trim() : n.children && !inlineBlank(n.children));
+function richParagraphs(tree, { heading = HeadingLevel.HEADING_3, keepTogether = false } = {}) {
+  const specs = [];
+  for (const b of tree.blocks) {
+    if (b.type === 'heading') { if (!inlineBlank(b.inlines)) specs.push({ heading, keepNext: true, children: richRuns(b.inlines) }); continue; }
+    if (b.type === 'para') { if (!inlineBlank(b.inlines)) specs.push({ style: 'Body', children: richRuns(b.inlines) }); continue; }
+    const instance = ++listInstance;
+    for (const it of b.items) if (!inlineBlank(it)) specs.push({ style: 'Body', keepLines: true, children: richRuns(it),
+      numbering: b.ordered ? { reference: 'rich-number', level: 0, instance } : { reference: 'body-bullets', level: 0 } });
+  }
+  return specs.map((o, i) => new Paragraph({ ...o, ...(keepTogether && i < specs.length - 1 ? { keepNext: true } : {}) }));
+}
+/** Paragraphs of an authored text item in its own format. `heading` is the sub-heading level. */
+function textParagraphs(item, heading, keepTogether = false) {
+  return item.format === 'rich' ? richParagraphs(item.rich, { heading, keepTogether }) : paragraphs(item.text, item.format, keepTogether);
+}
+
 // Each screenshot is checked and decoded once per export, then reused (the export checks every
 // screenshot up front and draws it later; decoding twice, a character at a time, made large
 // exports take minutes).
@@ -118,7 +149,7 @@ function countTables(plan) {
 function engagementTable(rows,{cover=false}={}) {
   return new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:tableBorders(!cover),rows:rows.map(row=>new TableRow({children:[
     new TableCell({width:{size:28,type:WidthType.PERCENTAGE},margins:BASE.cellPadding,...(!cover?{shading:{fill:BASE.labelFill}}:{}),children:[new Paragraph({style:'Body',spacing:{after:0,...(cover?{line:276}:{})},children:[new TextRun({text:row.label,bold:true,size:20,color:BASE.muted})]})]}),
-    new TableCell({width:{size:72,type:WidthType.PERCENTAGE},margins:BASE.cellPadding,children:row.literal?[literalLine(row.value,'Body',{spacing:{after:0,...(cover?{line:276}:{})}})]:paragraphs(row.value,row.format)}),
+    new TableCell({width:{size:72,type:WidthType.PERCENTAGE},margins:BASE.cellPadding,children:row.literal?[literalLine(row.value,'Body',{spacing:{after:0,...(cover?{line:276}:{})}})]:row.format==='rich'?richParagraphs(row.rich,{heading:HeadingLevel.HEADING_3}):paragraphs(row.value,row.format)}),
   ]}))});
 }
 function logosParagraph(logos,assets,width) {
@@ -164,7 +195,7 @@ export async function exportDocxV2(project, options = {}) {
     if(section.kind==='contents')children.push(...plan.contents.rows.map(r=>new Paragraph({style:'Body',indent:{left:r.depth*240},children:[link(r.anchor,r.text)]})));
     else if (section.kind === 'summary') children.push(summaryTable(plan),new Paragraph({text:'',keepNext:plan.summary.countTables.length>0,spacing:{after:100}}),...countTables(plan),...(plan.summary.statusNote?[new Paragraph({style:'Body',keepLines:true,spacing:{before:0,after:80},children:[new TextRun({text:plan.summary.statusNote,size:17,color:plan.design.muted})]})]:[]));
     else if (section.kind === 'engagement') children.push(engagementTable(section.rows));
-    else children.push(...paragraphs(section.text,section.format));
+    else children.push(...textParagraphs(section, HeadingLevel.HEADING_2));
   }
   if (plan.findings.length) children.push(new Paragraph({heading:HeadingLevel.HEADING_1,pageBreakBefore:true,...(plan.findingsAnchor?{children:[new Bookmark({id:plan.findingsAnchor,children:[new TextRun(plan.labels.findings)]})]}:{text:plan.labels.findings})}));
   for (const [index,finding] of plan.findings.entries()) {
@@ -174,14 +205,14 @@ export async function exportDocxV2(project, options = {}) {
     if (finding.backToSummary) children.push(new Paragraph({style:'Body',alignment:AlignmentType.RIGHT,spacing:{before:100,after:160},children:[link(plan.summary.anchor,plan.labels.backToSummary,{size:18})]}));
     for (const section of finding.sections) {
       children.push(new Paragraph({text:section.label,heading:HeadingLevel.HEADING_2}));
-      if (section.kind === 'text') { children.push(...(section.literal ? literalLines(section.text,section.keepTogether) : paragraphs(section.text,section.format,section.keepTogether))); continue; }
+      if (section.kind === 'text') { children.push(...(section.literal ? literalLines(section.text,section.keepTogether) : textParagraphs(section,HeadingLevel.HEADING_3,section.keepTogether))); continue; }
       if(section.kind==='references'){
         for(const row of section.rows){children.push(literalLine(row.title,'Body',{keepNext:!!row.url}));if(row.url)children.push(literalLine(row.url,'Body',{wordWrap:true,keepLines:true}));}
         continue;
       }
       const blocks = section.kind === 'blocks' ? section.blocks : section.images.map(image=>({kind:'evidence',image}));
       for (const block of blocks) {
-        if (block.kind === 'text') { children.push(...paragraphs(block.text,block.format)); continue; }
+        if (block.kind === 'text') { children.push(...textParagraphs(block,HeadingLevel.HEADING_3)); continue; }
         const evidence = block.image;
         for await (const {part,data,type} of evidenceParts(assets.get(evidence.imageId),evidence.parts)) {
           children.push(new Paragraph({keepNext:true,spacing:{before:BASE.imageBeforePt*20,after:BASE.imageAfterPt*20},children:[new ImageRun({data,type,
@@ -218,11 +249,15 @@ export async function exportDocxV2(project, options = {}) {
     headers:plan.cover.enabled?{default:header}:{default:header,first:headerFor(plan.running.firstPageHeaderLogos)},
     footers:plan.cover.enabled?{default:bodyFooter}:{default:bodyFooter,first:bodyFooter},children});
   const doc = new Document({creator:'',lastModifiedBy:'',title:p.title,description:'',
-    numbering:{config:[{reference:'body-bullets',levels:[{level:0,format:LevelFormat.BULLET,text:'\u2022',alignment:AlignmentType.LEFT,style:{paragraph:{indent:{left:360,hanging:180}}}}]}]},
+    numbering:{config:[{reference:'body-bullets',levels:[{level:0,format:LevelFormat.BULLET,text:'\u2022',alignment:AlignmentType.LEFT,style:{paragraph:{indent:{left:360,hanging:180}}}}]},
+      {reference:'rich-number',levels:[{level:0,format:LevelFormat.DECIMAL,text:'%1.',start:1,alignment:AlignmentType.LEFT,style:{paragraph:{indent:{left:360,hanging:260}}}}]}]},
     styles:{default:{title:{run:{size:64,bold:true,color:'000000'},paragraph:{spacing:{before:240,after:240}}},
       heading1:{run:{size:34,bold:true,color:BASE.ink},paragraph:{keepNext:true,spacing:{before:260,after:180},border:{bottom:rule(accent,6)}}},
       heading2:{run:{size:24,bold:true,color:accent},paragraph:{keepNext:true,spacing:{before:BASE.heading2BeforePt*20,after:BASE.heading2AfterPt*20}}},
-      document:{run:{font:BASE.bodyFont,size:22,color:BASE.ink},paragraph:{spacing:{after:140,line:276}}}},paragraphStyles:[
+      // A small sub-heading inside a finding section (formatted text): body size, bold, dark, tight.
+      heading3:{run:{size:22,bold:true,color:BASE.ink},paragraph:{keepNext:true,spacing:{before:140,after:60}}},
+      document:{run:{font:BASE.bodyFont,size:22,color:BASE.ink},paragraph:{spacing:{after:140,line:276}}}},
+      characterStyles:[{id:'CodeChar',name:'Code Char',run:{font:BASE.codeFont,size:19,color:BASE.ink,shading:{fill:BASE.codeFill}}}],paragraphStyles:[
       {id:'Body',name:'Body',basedOn:'Normal',next:'Body',paragraph:{widowControl:true,spacing:{after:BASE.bodyAfterPt*20,line:BASE.bodyLinePt*20}}},
       {id:'Code',name:'Code',basedOn:'Normal',next:'Code',run:{font:BASE.codeFont,size:18,color:BASE.ink},paragraph:{spacing:{after:0,line:BASE.codeLinePt*20},wordWrap:true}},
       {id:'Caption',name:'Caption',basedOn:'Normal',next:'Body',run:{size:19,color:'52647A'},paragraph:{spacing:{after:BASE.captionAfterPt*20}}},

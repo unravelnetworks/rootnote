@@ -4,6 +4,7 @@
 // the browser's, not Word's, so page breaks are approximate and the view says so.
 import { h, setRuntimeStyle } from './dom.js';
 import { ratingBadge } from '../export-docx/design.js';
+import { parseRich } from '../app/rich.js';
 
 const TALL_MODES = [['auto', 'Automatic'], ['split', 'Split into parts'], ['fit', 'Shrink to fit']];
 
@@ -56,7 +57,20 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
   const logoRow = (logos) => h('div', { class: 'pv-logo-row' },
     ...['testerLogo', 'clientLogo'].map((role) => { const l = logos.find((x) => x.role === role); return l ? logoImg(l) : h('span', {}); }));
   // `literal` (plan: bound engagement rows, asset lines) keeps a leading "- " as text.
-  const paragraphs = (text, format, literal = false) => {
+  // Rich text from its tree, as text nodes only (never HTML): sub-headings one level below the
+  // section heading (`sub`), bold, italic, inline code, line breaks, and lists numbered from 1.
+  const inline = (list) => list.flatMap((n) => n.type === 'br' ? [h('br')] : n.type === 'text' ? [n.text.replace(/	/g, '    ')]
+    : n.type === 'code' ? [h('code', { class: 'pv-inline-code' }, n.text)] : [h(n.type === 'bold' ? 'strong' : 'em', {}, ...inline(n.children))]);
+  const blankInline = (list) => !list.some((n) => (n.type === 'text' || n.type === 'code') ? n.text.trim() : n.children && !blankInline(n.children));
+  // The plan's parsed tree when it has one, so the preview shows exactly what the exports use.
+  const richNodes = (text, sub, tree) => (tree ?? parseRich(text)).blocks.flatMap((b) => {
+    if (b.type === 'heading') return blankInline(b.inlines) ? [] : [h(sub, { class: 'pv-sub' }, ...inline(b.inlines))];
+    if (b.type === 'para') return blankInline(b.inlines) ? [] : [h('p', {}, ...inline(b.inlines))];
+    const items = b.items.filter((it) => !blankInline(it));
+    return items.length ? [h(b.ordered ? 'ol' : 'ul', { class: 'pv-list' }, ...items.map((it) => h('li', {}, ...inline(it))))] : [];
+  });
+  const paragraphs = (text, format, literal = false, sub = 'h3', tree = null) => {
+    if (format === 'rich') return richNodes(text, sub, tree);
     if (format === 'code') return [h('pre', { class: 'pv-code' }, text)];
     return text.split(/\r\n|\r|\n/).map((line) => (!literal && line.startsWith('- ')
       ? h('p', { class: 'pv-bullet' }, '• ', line.slice(2).replace(/\t/g, '    '))
@@ -152,7 +166,7 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
       place(h('table', { class: 'pv-engagement' }, h('tbody', {}, ...s.rows.map((r) => h('tr', {}, h('th', {}, r.label), h('td', {}, ...paragraphs(r.value, r.format, r.literal)))))));
     } else {
       heading();
-      for (const p of paragraphs(s.text, s.format)) place(p);
+      for (const p of paragraphs(s.text, s.format, false, 'h2', s.rich)) place(p);
     }
   }
 
@@ -167,9 +181,9 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
     if (f.backToSummary) place(backLink());
     for (const s of f.sections) {
       // A short text section (plan keepTogether) moves to the next page as one unit.
-      if (s.kind === 'text' && s.keepTogether) { place(h('div', { class: 'pv-keep' }, h('h2', {}, s.label), ...paragraphs(s.text, s.format, s.literal))); continue; }
+      if (s.kind === 'text' && s.keepTogether) { place(h('div', { class: 'pv-keep' }, h('h2', {}, s.label), ...paragraphs(s.text, s.format, s.literal, 'h3', s.rich))); continue; }
       place(h('h2', {}, s.label));
-      if (s.kind === 'text') { for (const p of paragraphs(s.text, s.format, s.literal)) { p.dataset.section = s.key; place(p); } continue; }
+      if (s.kind === 'text') { for (const p of paragraphs(s.text, s.format, s.literal, 'h3', s.rich)) { p.dataset.section = s.key; place(p); } continue; }
       if (s.kind === 'references') {
         for (const r of s.rows) place(h('div', { class: 'pv-reference' }, h('p', {}, r.title), r.url ? h('p', { class: 'pv-reference-url' }, r.url) : null));
         continue;
@@ -177,7 +191,7 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
       if (s.kind === 'blocks') {
         // v3 Additional details: text and screenshots in the user's order, one heading.
         for (const blk of s.blocks) {
-          if (blk.kind === 'text') for (const p of paragraphs(blk.text, blk.format)) { p.dataset.block = blk.blockId; place(p); }
+          if (blk.kind === 'text') for (const p of paragraphs(blk.text, blk.format, false, 'h3', blk.rich)) { p.dataset.block = blk.blockId; place(p); }
           else placeEvidence(blk.image);
         }
         continue;

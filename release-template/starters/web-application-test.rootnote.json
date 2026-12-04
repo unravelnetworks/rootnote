@@ -1,6 +1,6 @@
 {
   "format": "fieldnote-project",
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "createdAt": "2026-01-01T00:00:00.000Z",
   "savedAt": "2026-01-01T00:00:00.000Z",
   "project": {
@@ -215,6 +215,12 @@
     "classificationDisplay": {
       "keyFacts": true,
       "summaryColumn": false
+    },
+    "findingCustomSections": [],
+    "reportFormats": {
+      "executiveSummary": "plain",
+      "scope": "plain",
+      "ratingMethod": "plain"
     }
   },
   "findings": [],

@@ -5,7 +5,8 @@
 // anything. Screenshots appear as [Screenshot id: caption]; images are not exported. Sections
 // hidden in the report are left empty.
 // UTF-8 with a byte-order mark and CRLF line ends, which Excel reads correctly.
-import { resolveFindingPrefix } from './project.js';
+import { resolveFindingPrefix, findingSectionKey } from './project.js';
+import { parseRich, richToPlain } from './rich.js';
 import { parseCvss, cvssLabel, cvssExportProblem, reportCvssVersion, formatFindingStatus } from '../scoring/index.js';
 
 // Also after leading spaces or invisible characters, and full-width look-alikes, since some
@@ -32,21 +33,38 @@ export function findingsCsv(doc) {
   const cell = (key, text) => (shown(key) ? text : '');
   const prefix = resolveFindingPrefix(p);
   const images = new Map(doc.images.map((im) => [im.id, im]));
+  // Rich text is written as plain text without marks; plain and code text as stored.
+  const asText = (text, format) => (format === 'rich' ? richToPlain(parseRich(text)) : text);
+  // v9: one column per finding custom section, in layout order, named by its title. A title that
+  // repeats an earlier header (any case) gets its section id, then a number, until it is unique.
+  const customs = doc.schemaVersion >= 9 ? p.sections.finding.filter((s) => s.key.startsWith('fsec-'))
+    .map((s) => ({ key: s.key, id: s.key.slice(5), title: (p.findingCustomSections ?? []).find((c) => findingSectionKey(c.id) === s.key)?.title ?? s.label })) : [];
   const header = ['ID', 'Title', p.scoring.mode.startsWith('risk') ? labels.risk : labels.severity, `${cvssLabel(labels.cvss, reportCvssVersion(doc))} score`, `${cvssLabel(labels.cvss, reportCvssVersion(doc))} vector`,
     labels.status, labels.vulnerabilityType ?? 'Vulnerability type', labels.cwe ?? 'CWE', label('assets'), label('description'), label('details'),
     label('impact'), label('threat'), label('recommendation'), label('references')];
+  // Compared as they appear in the file: after the formula guard and ignoring case.
+  const final = (h) => (FORMULA_START.test(String(h)) ? `'${h}` : String(h)).toLowerCase();
+  const used = new Set(header.map(final));
+  for (const c of customs) {
+    let name = c.title;
+    for (let n = 1; used.has(final(name)); n++) name = n === 1 ? `${c.title} (${c.id})` : `${c.title} (${c.id}) ${n}`;
+    used.add(final(name));
+    header.push(name);
+  }
   const rows = doc.findings.map((f, i) => {
     // The score stays a number; the vector column next to it names its CVSS version.
     const score = f.cvss ? parseCvss(f.cvss).score.toFixed(1) : '';
-    const details = !shown('details') ? '' : (f.details ?? []).map((b) => (b.type === 'text' ? b.text
+    const details = !shown('details') ? '' : (f.details ?? []).map((b) => (b.type === 'text' ? asText(b.text, b.format)
       : `[Screenshot ${b.imageId}${images.get(b.imageId)?.caption ? `: ${images.get(b.imageId).caption}` : ''}]`)).join('\n\n');
     const evidence = !shown('evidence') ? [] : (f.evidence ?? []).map((id) => `[Screenshot ${id}${images.get(id)?.caption ? `: ${images.get(id).caption}` : ''}]`);
     // In CVSS-only mode the report shows no rating, so neither does this column.
     return [`${prefix}-${i + 1}`, f.title, p.scoring.mode === 'cvss' ? '' : f.rating ?? labels.unscored, score, f.cvss ?? '',
       doc.schemaVersion >= 4 || f.status !== undefined ? formatFindingStatus(f.status ?? null, { notSet: labels.statusNotSet }) : '',
-      f.vulnerabilityType ?? '', f.cwe ?? '', cell('assets', (f.affectedAssets ?? []).join('\n')), cell('description', f.description ?? ''),
-      [details, ...evidence].filter(Boolean).join('\n\n'), cell('impact', f.impact ?? ''), cell('threat', f.threat ?? ''), cell('recommendation', f.recommendation ?? ''),
-      cell('references', (f.references ?? []).map((r) => (r.url ? `${r.title} ${r.url}` : r.title)).join('\n'))];
+      f.vulnerabilityType ?? '', f.cwe ?? '', cell('assets', (f.affectedAssets ?? []).join('\n')), cell('description', asText(f.description ?? '', f.formats?.description)),
+      [details, ...evidence].filter(Boolean).join('\n\n'), cell('impact', asText(f.impact ?? '', f.formats?.impact)), cell('threat', asText(f.threat ?? '', f.formats?.threat)),
+      cell('recommendation', asText(f.recommendation ?? '', f.formats?.recommendation)),
+      cell('references', (f.references ?? []).map((r) => (r.url ? `${r.title} ${r.url}` : r.title)).join('\n')),
+      ...customs.map((c) => { const v = f.sectionText?.[c.id]; return cell(c.key, v ? asText(v.text, v.format) : ''); })];
   });
   return `\uFEFF${[header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

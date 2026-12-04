@@ -22,7 +22,7 @@ function mixedProject() {
   d.project.client = 'Fictional client';
   d.project.scoring.mode = 'severity+cvss';
   d.findings = [V31, V40].map((cvss, i) => ({ id: `F-00${i + 1}`, title: `Finding ${i + 1}`, rating: 'High', cvss, affectedAssets: [], description: 'D', impact: '',
-    threat: '', recommendation: '', formats: defaultFormats(), details: [], evidence: [], references: [], status: 'open', cwe: '', vulnerabilityType: '' }));
+    threat: '', recommendation: '', formats: defaultFormats(), details: [], evidence: [], references: [], status: 'open', cwe: '', vulnerabilityType: '', sectionText: {} }));
   d.project.nextFindingNumber = 3;
   return JSON.stringify(d);
 }

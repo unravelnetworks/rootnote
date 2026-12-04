@@ -161,6 +161,10 @@ input.mono { font: 13px/1.4 Consolas, "Cascadia Mono", monospace; }
 .pv-finding-id { color: var(--pv-accent); }
 .pv-code { font: 12px/var(--pv-code-line) Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--pv-code); border: 1px solid var(--pv-code-border); padding: 4px 8px; margin: 0 0 9px; }
 .pv-bullet { padding-left: 16px; text-indent: -12px; }
+.pv-body h3.pv-sub, .pv-body h2.pv-sub { font-size: 14px; margin: 10px 0 6px; color: var(--pv-ink, inherit); }
+.pv-list { margin: 0 0 9px; padding-left: 22px; }
+.pv-list li { margin: 0 0 3px; }
+.pv-inline-code { font-family: Consolas, monospace; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; background: var(--pv-code); border: 1px solid var(--pv-code-border); padding: 0 3px; }
 .pv-cover { display: flex; flex-direction: column; height: 100%; }
 .pv-cover-band { background: var(--pv-soft); border-top: 4px solid var(--pv-accent); padding: 15px; margin-bottom: 45px; }
 .pv-title { font-weight: 700; line-height: 1.15; margin: 8px 0 16px; color: #000; }

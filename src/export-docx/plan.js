@@ -1,13 +1,19 @@
 // Shared content and intended geometry for DOCX and approximate browser preview.
 // Pure ESM: no DOM, canvas, docx, I/O, or application-state mutations.
 import { resolveFindingPrefix, REPORT_SECTIONS, FINDING_SECTIONS, REPORT_SECTIONS_V4, REPORT_SECTIONS_V5, FINDING_SECTIONS_V4, SCORING_MODES, LIMITS, limitsForVersion, savedSize, screenshotRefs, detailsTextLength, validateReferences,
-  CUSTOM_LIMITS, CUSTOM_SECTION_ID, customKey, customTitleErrors, cweErrors, vulnerabilityTypeErrors } from '../app/project.js';
+  CUSTOM_LIMITS, CUSTOM_SECTION_ID, customKey, customTitleErrors, cweErrors, vulnerabilityTypeErrors, findingSectionKey, REPORT_FORMAT_KEYS } from '../app/project.js';
 import { parseCvss, cvssLabel, reportCvssVersion, ratingCounts, formatFindingStatus, formatEngagementStatus, findingStatusCounts } from '../scoring/index.js';
 import { reportDesign, ratingBadge, cvssBadge } from './design.js';
+import { parseRich, richIsEmpty } from '../app/rich.js';
 export { resolveFindingPrefix } from '../app/project.js';
 
 const PAPERS = { A4: { width: 11906, height: 16838 }, Letter: { width: 12240, height: 15840 } };
 const BAD_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+/** Whether authored text prints anything: rich text by what it renders, other text by its characters. */
+const blank = (text, format) => (format === 'rich' ? richIsEmpty(parseRich(text)) : !text.trim());
+/** A rich text item carries its parsed tree, so every renderer shows the same structure. */
+const withRich = (item) => (item.format === 'rich' ? { ...item, rich: parseRich(item.text) } : item);
+
 function txt(value = '') {
   if (typeof value !== 'string' || BAD_XML.test(value)) throw new Error('Invalid XML text in report plan.');
   return value;
@@ -112,7 +118,7 @@ function partsFor(image, figure, geometry, labels) {
 }
 
 export function createReportPlan(project, { paperSize = project?.project?.paperSize } = {}) {
-  if (project?.format !== 'fieldnote-project' || ![2,3,4,5,6,7,8].includes(project.schemaVersion) || !PAPERS[paperSize]) throw new Error('A validated schema v2-v8 project and A4/Letter paper are required.');
+  if (project?.format !== 'fieldnote-project' || ![2,3,4,5,6,7,8,9].includes(project.schemaVersion) || !PAPERS[paperSize]) throw new Error('A validated schema v2-v9 project and A4/Letter paper are required.');
   // The bounds of the project's own format version, with the reason when one is passed.
   const L = limitsForVersion(project.schemaVersion);
   if (!Array.isArray(project.findings) || !Array.isArray(project.images)) throw new Error('Project exceeds supported bounds.');
@@ -126,16 +132,27 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
   labels.cvss = cvssLabel(labels.cvss, cvssVersionUsed);
   // v6: the user's own sections. Each has exactly one report row,
   // labelled with its title; ids are short and Word-safe, so anchors fit a bookmark name.
-  const v6=project.schemaVersion>=6, custom=new Map();
+  const v6=project.schemaVersion>=6, custom=new Map(), v9=project.schemaVersion>=9, formats=v9?['plain','code','rich']:['plain','code'];
+  // v9: finding custom sections, one layout for every finding (rows fsec-<id>).
+  const fsec=new Map();
+  if(v9){
+    if(!Array.isArray(p.findingCustomSections)||p.findingCustomSections.length>LIMITS.findingSections)throw new Error('Invalid finding sections.');
+    for(const c of p.findingCustomSections){
+      if(!CUSTOM_SECTION_ID.test(c?.id??'')||fsec.has(findingSectionKey(c.id))||customTitleErrors(c.title).length)throw new Error('Invalid finding section.');
+      fsec.set(findingSectionKey(c.id),c);
+    }
+    if(!p.reportFormats||REPORT_FORMAT_KEYS.some(k=>!['plain','rich'].includes(p.reportFormats[k])))throw new Error('Invalid report formats.');
+  }
   if(v6){
     if(!Array.isArray(p.customSections)||p.customSections.length>CUSTOM_LIMITS.sections)throw new Error('Invalid custom sections.');
     for(const c of p.customSections){
-      if(!CUSTOM_SECTION_ID.test(c?.id??'')||custom.has(c.id)||customTitleErrors(c.title).length||!['plain','code'].includes(c.format)||typeof c.text!=='string'||c.text.length>LIMITS.text)throw new Error('Invalid custom section.');
+      if(!CUSTOM_SECTION_ID.test(c?.id??'')||custom.has(c.id)||customTitleErrors(c.title).length||!formats.includes(c.format)||typeof c.text!=='string'||c.text.length>LIMITS.text)throw new Error('Invalid custom section.');
       txt(c.text);custom.set(customKey(c.id),c);
     }
     if(!p.classificationDisplay||Object.keys(p.classificationDisplay).length!==2||['keyFacts','summaryColumn'].some(k=>typeof p.classificationDisplay[k]!=='boolean'))throw new Error('Invalid classification display configuration.');
   }
-  const reportConfigs = config(p.sections.report, [...(project.schemaVersion>=5?REPORT_SECTIONS_V5:v4?REPORT_SECTIONS_V4:REPORT_SECTIONS),...custom.keys()]), findingConfigs = config(p.sections.finding, v4?FINDING_SECTIONS_V4:FINDING_SECTIONS);
+  const reportConfigs = config(p.sections.report, [...(project.schemaVersion>=5?REPORT_SECTIONS_V5:v4?REPORT_SECTIONS_V4:REPORT_SECTIONS),...custom.keys()]), findingConfigs = config(p.sections.finding, [...(v4?FINDING_SECTIONS_V4:FINDING_SECTIONS),...fsec.keys()]);
+  if(v9&&findingConfigs.some(s=>fsec.has(s.key)&&s.label!==fsec.get(s.key).title))throw new Error('Invalid finding section configuration.');
   if(v6&&reportConfigs.some(s=>custom.has(s.key)&&s.label!==custom.get(s.key).title))throw new Error('Invalid custom section configuration.');
   if(v4&&(!p.findingStatusDisplay||Object.keys(p.findingStatusDisplay).length!==3||['keyFacts','summaryColumn','counts'].some(k=>typeof p.findingStatusDisplay[k]!=='boolean')))throw new Error('Invalid status display configuration.');
   const imageMap = new Map();
@@ -151,6 +168,13 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
     if (!/^F-(?!000)[0-9]{3}$/.test(f.id) || ids.has(f.id)) throw new Error('Invalid or duplicate finding id.');
     ids.add(f.id);
     if(v6&&(cweErrors(f.cwe).length||vulnerabilityTypeErrors(f.vulnerabilityType).length))throw new Error('Invalid finding classification.');
+    if(v9){
+      if(!f.sectionText||typeof f.sectionText!=='object')throw new Error('Invalid finding section text.');
+      for(const [id,v] of Object.entries(f.sectionText)){
+        if(!fsec.has(findingSectionKey(id))||typeof v?.text!=='string'||v.text.length>LIMITS.text||!formats.includes(v.format))throw new Error('Invalid finding section text.');
+        txt(v.text);
+      }
+    }
     if(v4){
       formatFindingStatus(f.status,{notSet:labels.statusNotSet});
       validateReferences(f.references===undefined?[]:f.references,'references',(path,message)=>{throw new Error(path+': '+message);});
@@ -165,7 +189,7 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
         blockIds.add(b.id);
         if (b.type === 'text') {
           txt(b.text);
-          if (!['plain','code'].includes(b.format)) throw new Error('Invalid block format.');
+          if (!formats.includes(b.format)) throw new Error('Invalid block format.');
         } else if (b.type !== 'image') throw new Error('Invalid details block type.');
       }
     }
@@ -205,20 +229,27 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
       if (s.key === 'details' && project.schemaVersion >= 3) {
         const inlineRefs = new Map(findingRefs.filter(r => r.where === 'details').map(r => [r.blockId,r.imageId]));
         const blocks = (finding.details ?? []).flatMap(b => b.type === 'text'
-          ? [{kind:'text',blockId:b.id,text:txt(b.text),format:b.format}]
+          ? [withRich({kind:'text',blockId:b.id,text:txt(b.text),format:b.format})]
           : [{kind:'evidence',blockId:b.id,image:partsFor(imageMap.get(inlineRefs.get(b.id)),++figure,geometry,labels)}]);
         // Once a section has content, retain even blank code blocks in its sequence.
-        return blocks.some(b => b.kind === 'evidence' || b.text.trim())
+        return blocks.some(b => b.kind === 'evidence' || !blank(b.text, b.format))
           ? [{key:s.key,label:s.label,kind:'blocks',blocks}] : [];
       }
       if (s.key === 'evidence') {
         const images = findingRefs.filter(r => r.where === 'evidence').map(r => partsFor(imageMap.get(r.imageId), ++figure, geometry, labels));
         return images.length ? [{ key: s.key, label: s.label, kind: 'evidence', images }] : [];
       }
+      // A finding custom section (v9): this finding's text, in its own format; empty prints nothing.
+      if (fsec.has(s.key)) {
+        const own = finding.sectionText?.[fsec.get(s.key).id];
+        const value = txt(own?.text ?? ''), format = own?.format ?? 'plain';
+        return blank(value, format) ? [] : [withRich({ key: s.key, label: s.label, kind: 'text', text: value, format, custom: true,
+          keepTogether: shortSection(value, format, geometry.contentWidth, design) })];
+      }
       const value = s.key === 'assets' ? (finding.affectedAssets ?? []).map(txt).join('\n') : txt(finding[s.key] ?? '');
       const format=s.key === 'assets' ? 'plain' : finding.formats[s.key];
-      return value.trim() ? [{ key: s.key, label: s.label, kind: 'text', text: value,
-        format, literal:s.key === 'assets',keepTogether:shortSection(value,format,geometry.contentWidth,design,s.key==='assets') }] : [];
+      return blank(value, format) ? [] : [withRich({ key: s.key, label: s.label, kind: 'text', text: value,
+        format, literal:s.key === 'assets',keepTogether:shortSection(value,format,geometry.contentWidth,design,s.key==='assets') })];
     });
     const displayId=getDisplayFindingId(project,index), scores=scoring(finding,mode,labels,cvssVersionUsed,authoredCvss);
     const keyFacts=[{key:'id',label:labels.idColumn,value:displayId,badge:null,detail:null},...scores.map(s=>({...s,detail:s.vector??null}))];
@@ -254,17 +285,20 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
     if(s.key==='contents')return [{...s,kind:'contents'}];
     if (s.key === 'findingsSummary') return [{ ...s, kind: 'summary' }];
     if (s.key === 'engagement') {
-      const rows = p.engagement.rows.filter(r => r.enabled).map(r => ({ label: txt(r.label), value: resolveEngagementValue(r, p), format: r.source === 'custom' ? r.format : 'plain', literal:r.source !== 'custom' })).filter(r => r.value.trim());
+      const rows = p.engagement.rows.filter(r => r.enabled).map(r => { const format = r.source === 'custom' ? r.format ?? 'plain' : 'plain', value = resolveEngagementValue(r, p);
+        return { label: txt(r.label), value, format, literal:r.source !== 'custom', ...(format === 'rich' ? { rich: parseRich(value) } : {}) }; }).filter(r => !blank(r.value, r.format));
       return rows.length ? [{ key: s.key, label: s.label, kind: 'engagement', rows }] : [];
     }
     // A custom section (v6) is authored text in its own format; empty prints nothing.
     if (custom.has(s.key)) {
       const c = custom.get(s.key);
-      return c.text.trim() ? [{ key: s.key, label: s.label, kind: 'text', text: c.text, format: c.format, anchor: 'report_custom_' + c.id }] : [];
+      return blank(c.text, c.format) ? [] : [withRich({ key: s.key, label: s.label, kind: 'text', text: c.text, format: c.format, anchor: 'report_custom_' + c.id })];
     }
     // ratingMethod (v5) is authored text like the scope; an empty one prints nothing.
     const value = txt((s.key === 'ratingMethod' ? p.ratingMethod?.text : p[s.key]) ?? '');
-    return value.trim() ? [{ key: s.key, label: s.label, kind: 'text', text: value, format: 'plain' }] : [];
+    // v9: executive summary, scope and rating method each have a format (plain or rich).
+    const format = v9 && REPORT_FORMAT_KEYS.includes(s.key) ? p.reportFormats[s.key] : 'plain';
+    return blank(value, format) ? [] : [withRich({ key: s.key, label: s.label, kind: 'text', text: value, format })];
   });
   let contents;
   const findingsAnchor='report_findings';

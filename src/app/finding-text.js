@@ -5,6 +5,7 @@
 // addresses go in code spans. Screenshots become placeholders naming the figure; images are
 // never embedded.
 import { createReportPlan } from '../export-docx/plan.js';
+import { parseRich, richToPlain, richToMarkdown } from './rich.js';
 
 const ESCAPE = /[\\`*_[\]<>|#~]/g;
 export const escapeMd = (s) => s.replace(ESCAPE, '\\$&');
@@ -20,9 +21,12 @@ export const fence = (s) => {
 };
 const isBullet = (line) => /^- /.test(line);
 
-/** Text of a plain or code field, following the report's rules: a blank line starts a
- * paragraph and a line starting with "- " is a bullet. */
-export function body(text, format, md) {
+/** Text of a plain, code or rich field, following the report's rules: in plain text a blank
+ * line starts a paragraph and a line starting with "- " is a bullet; rich text is rendered from
+ * its tree (Markdown in Rootnote's subset, or plain text without marks). `headingLevel` places a
+ * rich sub-heading one level below the section it is in. */
+export function body(text, format, md, { headingLevel = 3 } = {}) {
+  if (format === 'rich') { const tree = parseRich(text); return md ? richToMarkdown(tree, { headingLevel }) : richToPlain(tree); }
   if (format === 'code') return md ? fence(text) : text;
   if (!md) return text.trim();
   return text.trim().split(/\n{2,}/).map((para) => {
@@ -78,9 +82,9 @@ export function findingBlock(plan, f, md, level, { handoff = true } = {}) {
     if (s.kind === 'text') {
       parts.push(s.key === 'assets'
         ? s.text.split('\n').filter(Boolean).map((a) => (md ? `- ${codeSpan(a)}` : `- ${a}`)).join('\n')
-        : body(s.text, s.format, md));
+        : body(s.text, s.format, md, { headingLevel: level + 2 }));
     } else if (s.kind === 'blocks') {
-      for (const b of s.blocks) parts.push(b.kind === 'text' ? body(b.text, b.format, md) : figureText(b.image, md, plan.labels));
+      for (const b of s.blocks) parts.push(b.kind === 'text' ? body(b.text, b.format, md, { headingLevel: level + 2 }) : figureText(b.image, md, plan.labels));
     } else if (s.kind === 'evidence') {
       for (const image of s.images) parts.push(figureText(image, md, plan.labels));
     } else if (s.kind === 'references') {
