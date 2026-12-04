@@ -4,6 +4,7 @@
 // the browser's, not Word's, so page breaks are approximate and the view says so.
 import { h, setRuntimeStyle } from './dom.js';
 import { ratingBadge } from '../export-docx/design.js';
+import { parseRich } from '../app/rich.js';
 
 const TALL_MODES = [['auto', 'Automatic'], ['split', 'Split into parts'], ['fit', 'Shrink to fit']];
 
@@ -56,7 +57,19 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
   const logoRow = (logos) => h('div', { class: 'pv-logo-row' },
     ...['testerLogo', 'clientLogo'].map((role) => { const l = logos.find((x) => x.role === role); return l ? logoImg(l) : h('span', {}); }));
   // `literal` (plan: bound engagement rows, asset lines) keeps a leading "- " as text.
-  const paragraphs = (text, format, literal = false) => {
+  // Rich text from its tree, as text nodes only (never HTML): sub-headings one level below the
+  // section heading (`sub`), bold, italic, inline code, line breaks, and lists numbered from 1.
+  const inline = (list) => list.flatMap((n) => n.type === 'br' ? [h('br')] : n.type === 'text' ? [n.text.replace(/	/g, '    ')]
+    : n.type === 'code' ? [h('code', { class: 'pv-inline-code' }, n.text)] : [h(n.type === 'bold' ? 'strong' : 'em', {}, ...inline(n.children))]);
+  const blankInline = (list) => !list.some((n) => (n.type === 'text' || n.type === 'code') ? n.text.trim() : n.children && !blankInline(n.children));
+  const richNodes = (text, sub) => parseRich(text).blocks.flatMap((b) => {
+    if (b.type === 'heading') return blankInline(b.inlines) ? [] : [h(sub, { class: 'pv-sub' }, ...inline(b.inlines))];
+    if (b.type === 'para') return blankInline(b.inlines) ? [] : [h('p', {}, ...inline(b.inlines))];
+    const items = b.items.filter((it) => !blankInline(it));
+    return items.length ? [h(b.ordered ? 'ol' : 'ul', { class: 'pv-list' }, ...items.map((it) => h('li', {}, ...inline(it))))] : [];
+  });
+  const paragraphs = (text, format, literal = false, sub = 'h3') => {
+    if (format === 'rich') return richNodes(text, sub);
     if (format === 'code') return [h('pre', { class: 'pv-code' }, text)];
     return text.split(/\r\n|\r|\n/).map((line) => (!literal && line.startsWith('- ')
       ? h('p', { class: 'pv-bullet' }, '• ', line.slice(2).replace(/\t/g, '    '))
@@ -152,7 +165,7 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
       place(h('table', { class: 'pv-engagement' }, h('tbody', {}, ...s.rows.map((r) => h('tr', {}, h('th', {}, r.label), h('td', {}, ...paragraphs(r.value, r.format, r.literal)))))));
     } else {
       heading();
-      for (const p of paragraphs(s.text, s.format)) place(p);
+      for (const p of paragraphs(s.text, s.format, false, 'h2')) place(p);
     }
   }
 
