@@ -112,3 +112,10 @@ test('token warnings follow formatted text: split tokens that print are found; i
   assert.match(w, /\{client\} in Description and Threat/);
   assert.doesNotMatch(w, /Recommendations/);
 });
+
+test('payload lists in double brackets are not prompts; real prompts still are (0.6.1 tester report)', async () => {
+  const { countPrompts } = await import('../src/app/starter-library.js');
+  for (const s of ["[['cat', 'flag.txt']]", '[[1, 2], [3, 4]]', '[["a", "b"]]', '[[ {"k": 1} ]]', "args: [['-c', 'id']]"]) assert.equal(countPrompts(s), 0, s);
+  assert.equal(countPrompts('[[affected endpoint]] and [[time, environment or access limits; "None" if none]]'), 2);
+  assert.equal(countPrompts('[[Überprüfung]]'), 1, 'any letter');
+});
