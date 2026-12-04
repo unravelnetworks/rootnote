@@ -1,6 +1,6 @@
 {
   "format": "fieldnote-project",
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "createdAt": "2026-01-01T00:00:00.000Z",
   "savedAt": "2026-01-01T00:00:00.000Z",
   "project": {
@@ -221,7 +221,9 @@
       "executiveSummary": "plain",
       "scope": "plain",
       "ratingMethod": "plain"
-    }
+    },
+    "sectionParts": {},
+    "sectionTemplates": {}
   },
   "findings": [],
   "images": []

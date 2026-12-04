@@ -1,13 +1,13 @@
 // Schema v9 (schema/project.v9.schema.json): finding custom sections (one layout per report,
 // rows fsec-<id> in project.sections.finding), each finding's sectionText, report prose
 // formats, and rich (formatted text) as a third format. v8 files convert adding only the
-// empty v9 fields; a native v9 file opens exactly as saved.
+// empty v9 fields; a native v9 file opens as v10 with only the empty v10 fields added.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
-  createEmptyProject, createEmptyProjectV8, migrateV8toV9, openProjectFile, validateProjectFile, validateProjectFileV9,
+  createEmptyProject, createEmptyProjectV8, createEmptyProjectV9, migrateV8toV9, migrateV9toV10, openProjectFile, validateProjectFile, validateProjectFileV9,
   validateProjectFileV8, defaultFormats, findingId, findingSectionKey, limitsForVersion, projectFromSettings, textBlock,
   LIMITS, LIMITS_V8, LIMITS_V9, SCHEMA_VERSION, REPORT_FORMAT_KEYS,
 } from '../src/app/project.js';
@@ -24,7 +24,7 @@ const finding = (n, extra = {}) => ({ id: findingId(n), title: `Finding ${n}`, r
 
 /** A v9 project with two finding custom sections, rich text in places, and a reordered layout. */
 function rich() {
-  const d = createEmptyProject(NOW);
+  const d = createEmptyProjectV9(NOW);
   d.project.findingCustomSections = [{ id: 'Cresult01', title: 'Result' }, { id: 'Croot02', title: 'Root cause' }];
   const rows = d.project.sections.finding;
   rows.splice(2, 0, { key: findingSectionKey('Cresult01'), label: 'Result', enabled: true });
@@ -39,32 +39,30 @@ function rich() {
   return d;
 }
 
-test('schema 9 is current; its limits add custom sections only', () => {
-  assert.equal(SCHEMA_VERSION, 9);
-  assert.equal(LIMITS, LIMITS_V9);
+test('schema 9 limits add custom sections only', () => {
   assert.equal(limitsForVersion(9), LIMITS_V9);
   assert.deepEqual([LIMITS_V9.findingSections, LIMITS_V9.sectionTextPerFinding], [12, 120000]);
   for (const k of Object.keys(LIMITS_V8)) assert.equal(LIMITS_V9[k], LIMITS_V8[k], k);
   assert.deepEqual(REPORT_FORMAT_KEYS, ['executiveSummary', 'scope', 'ratingMethod']);
 });
 
-test('a new project is v9 and opens as it is', async () => {
-  const d = createEmptyProject(NOW);
+test('a new v9 project validates as v9 and opens as v10 with nothing else changed', async () => {
+  const d = createEmptyProjectV9(NOW);
   assert.equal(d.schemaVersion, 9);
   assert.deepEqual(d.project.findingCustomSections, []);
   assert.deepEqual(d.project.reportFormats, { executiveSummary: 'plain', scope: 'plain', ratingMethod: 'plain' });
   assert.ok((await validateProjectFileV9(json(d), Buffer.byteLength(json(d)))).ok);
   const r = await open(d);
-  assert.deepEqual([r.ok, r.migratedFrom], [true, null]);
-  assert.deepEqual(r.project, d);
+  assert.deepEqual([r.ok, r.migratedFrom], [true, 9]);
+  assert.deepEqual(r.project, migrateV9toV10(d));
 });
 
 test('a native v9 file with custom sections, rich text and a reordered layout opens exactly as saved', async () => {
   const d = rich();
   const r = await open(d);
   assert.equal(r.ok, true, r.errors?.join('; '));
-  assert.equal(r.migratedFrom, null);
-  assert.deepEqual(r.project, d, 'nothing reset: definitions, report formats, section text and order kept');
+  assert.equal(r.migratedFrom, 9);
+  assert.deepEqual(r.project, migrateV9toV10(d), 'nothing reset: definitions, report formats, section text and order kept');
 });
 
 test('v8 -> v9: a reordered, hidden, relabelled layout and every format are kept; only the empty v9 fields are added', async () => {
@@ -87,7 +85,7 @@ test('v8 -> v9: a reordered, hidden, relabelled layout and every format are kept
   assert.deepEqual(rest, rest8);
   const r = await open(v8);
   assert.deepEqual([r.ok, r.migratedFrom], [true, 8]);
-  assert.deepEqual(r.project, m);
+  assert.deepEqual(r.project, migrateV9toV10(m));
 });
 
 test('the validator refuses broken finding sections, section text and formats, each with a named message', async () => {
@@ -129,7 +127,7 @@ test('older files cannot carry v9 fields or rich text', async () => {
   const withField = createEmptyProjectV8(NOW);
   withField.project.reportFormats = { executiveSummary: 'plain', scope: 'plain', ratingMethod: 'plain' };
   assert.match((await errorsOf(withField)).join('\n'), /unknown field "reportFormats"/);
-  assert.equal((await openProjectFile(json({ ...createEmptyProject(NOW), schemaVersion: 10 }), 10)).newer, true);
+  assert.equal((await openProjectFile(json({ ...createEmptyProject(NOW), schemaVersion: 11 }), 11)).newer, true);
 });
 
 test('New from settings keeps finding sections and report formats, but no finding or its text', () => {

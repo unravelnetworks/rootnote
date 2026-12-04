@@ -8,11 +8,14 @@ import { promises as fs } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import {
-  createEmptyProject, createEmptyProjectV7, createEmptyProjectV8, migrateV7toV8, migrateV8toV9, openProjectFile, validateProjectFileV8, validateProjectFileV7,
+  createEmptyProject, createEmptyProjectV7, createEmptyProjectV8, migrateV7toV8, migrateV8toV9, migrateV9toV10, openProjectFile, validateProjectFileV8, validateProjectFileV7,
   defaultFormats, imageBlock, findingId, imageId, savedSize, limitsForVersion, LIMITS, LIMITS_V7, LIMITS_V8,
 } from '../src/app/project.js';
 import { createReportPlan } from '../src/export-docx/plan.js';
 import { findingStatusCounts } from '../src/scoring/status.js';
+
+// Converts a v8 project to the current format (v8 -> v9 -> v10).
+const toV10 = (x, o) => migrateV9toV10(migrateV8toV9(x, o), o);
 
 const schemaOf = async (v) => JSON.parse(await fs.readFile(new URL(`../schema/project.v${v}.schema.json`, import.meta.url), 'utf8'));
 const json = (d) => JSON.stringify(d);
@@ -43,12 +46,12 @@ const image = (n, bytes, w, h) => ({
 });
 const finding = (n) => ({ id: findingId(n), title: `Finding ${n}`, rating: 'High', cvss: null, affectedAssets: [], description: '', impact: '',
   threat: '', recommendation: '', formats: defaultFormats(), details: [], evidence: [], references: [], status: 'open', cwe: '', vulnerabilityType: '' });
-/** A project of `version` (7, 8 or the current 9) with `nf` findings and `ns` screenshots
+/** A project of `version` (7, 8 or the current 10) with `nf` findings and `ns` screenshots
  * (half gallery, half inline blocks). */
 function project(version, nf, ns) {
-  const d = version === 9 ? createEmptyProject(NOW) : version === 8 ? createEmptyProjectV8(NOW) : createEmptyProjectV7(NOW);
+  const d = version === 10 ? createEmptyProject(NOW) : version === 8 ? createEmptyProjectV8(NOW) : createEmptyProjectV7(NOW);
   const tiny = png(2, 2);
-  d.findings = Array.from({ length: nf }, (_, i) => (version === 9 ? { ...finding(i + 1), sectionText: {} } : finding(i + 1)));
+  d.findings = Array.from({ length: nf }, (_, i) => (version === 10 ? { ...finding(i + 1), sectionText: {}, partText: {} } : finding(i + 1)));
   d.images = Array.from({ length: ns }, (_, i) => image(i + 1, tiny, 2, 2));
   d.images.forEach((im, i) => {
     const f = d.findings[i % nf];
@@ -81,7 +84,7 @@ test('the limits: v8 is larger; v1-v7 keep theirs; unknown versions have none', 
   for (const k of ['imageBytes', 'imagePixels', 'imageSide', 'engagementRows', 'label', 'prefix', 'assets', 'line', 'text', 'detailBlocks']) assert.equal(LIMITS_V8[k], LIMITS_V7[k], k);
   for (let v = 1; v <= 7; v++) assert.equal(limitsForVersion(v), LIMITS_V7);
   assert.equal(limitsForVersion(8), LIMITS_V8);
-  for (const v of [0, 10, '8', null, 7.5]) assert.equal(limitsForVersion(v), null);
+  for (const v of [0, 11, '8', null, 7.5]) assert.equal(limitsForVersion(v), null);
 });
 
 test('a v8 project is valid as v8 and opens converted to v9; a v7 project converts changing only its version', async () => {
@@ -90,7 +93,7 @@ test('a v8 project is valid as v8 and opens converted to v9; a v7 project conver
   assert.ok((await validateProjectFileV8(json(d), Buffer.byteLength(json(d)))).ok);
   const r = await open(d);
   assert.deepEqual([r.ok, r.migratedFrom, r.overBudgetBytes], [true, 8, 0]);
-  assert.deepEqual(r.project, migrateV8toV9(d));
+  assert.deepEqual(r.project, toV10(d));
   const v7 = project(7, 3, 4);
   const m = migrateV7toV8(structuredClone(v7));
   const { schemaVersion, ...rest } = m;
@@ -98,7 +101,7 @@ test('a v8 project is valid as v8 and opens converted to v9; a v7 project conver
   assert.deepEqual(rest, (({ schemaVersion: _, ...x }) => x)(v7));
   const o = await open(v7);
   assert.deepEqual([o.ok, o.migratedFrom], [true, 7]);
-  assert.deepEqual(o.project, migrateV8toV9(m));
+  assert.deepEqual(o.project, toV10(m));
   assert.ok((await validateProjectFileV7(json(m), 10)).errors.includes('Not a schema v7 project file.'));
 });
 
@@ -150,7 +153,7 @@ test('a real current-version file of exactly 268,435,456 bytes opens; one byte m
   const big = png(980, 700, true);
   assert.ok(big.length <= LIMITS.imageBytes, `${big.length}`);
   const d = createEmptyProject(NOW);
-  d.findings = Array.from({ length: 150 }, (_, i) => ({ ...finding(i + 1), sectionText: {} }));
+  d.findings = Array.from({ length: 150 }, (_, i) => ({ ...finding(i + 1), sectionText: {}, partText: {} }));
   const per = Math.ceil(big.length / 3) * 4 + 300;
   const n = Math.floor((LIMITS.fileBytes - 5e6) / per);
   d.images = Array.from({ length: n }, (_, i) => image(i + 1, big, 980, 700));

@@ -49,7 +49,7 @@ function nearLimitProject() {
     width: 800, height: 870, bytes: png.length, sha256: createHash('sha256').update(png).digest('hex'), caption: 'Synthetic', tallMode: 'fit' }));
   p.findings = Array.from({ length: 20 }, (_, i) => ({ id: `F-${String(i + 1).padStart(3, '0')}`, title: `Budget finding ${i + 1}`, rating: null, cvss: i === 1 ? V31 : null,
     affectedAssets: [], description: '', impact: '', threat: '', recommendation: '', formats: defaultFormats(), details: [], status: 'open',
-    evidence: i ? [] : p.images.map((im) => im.id), references: [], cwe: '', vulnerabilityType: '', sectionText: {} }));
+    evidence: i ? [] : p.images.map((im) => im.id), references: [], cwe: '', vulnerabilityType: '', sectionText: {}, partText: {} }));
   p.project.nextFindingNumber = 21;
   p.project.nextImageNumber = 10;
   let need = TEST_FILE_BYTES - 16 - Buffer.byteLength(JSON.stringify(p));

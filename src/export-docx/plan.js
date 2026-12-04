@@ -118,7 +118,7 @@ function partsFor(image, figure, geometry, labels) {
 }
 
 export function createReportPlan(project, { paperSize = project?.project?.paperSize } = {}) {
-  if (project?.format !== 'fieldnote-project' || ![2,3,4,5,6,7,8,9].includes(project.schemaVersion) || !PAPERS[paperSize]) throw new Error('A validated schema v2-v9 project and A4/Letter paper are required.');
+  if (project?.format !== 'fieldnote-project' || ![2,3,4,5,6,7,8,9,10].includes(project.schemaVersion) || !PAPERS[paperSize]) throw new Error('A validated schema v2-v10 project and A4/Letter paper are required.');
   // The bounds of the project's own format version, with the reason when one is passed.
   const L = limitsForVersion(project.schemaVersion);
   if (!Array.isArray(project.findings) || !Array.isArray(project.images)) throw new Error('Project exceeds supported bounds.');

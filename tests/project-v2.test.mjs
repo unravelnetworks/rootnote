@@ -7,10 +7,13 @@ import fs from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import {
-  createEmptyProjectV1, createEmptyProjectV2 as createEmptyProject, migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, validateProjectFile, openProjectFile,
+  createEmptyProjectV1, createEmptyProjectV2 as createEmptyProject, migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, validateProjectFile, openProjectFile,
   resolveFindingPrefix, savedSize, findingId, imageId, LIMITS, LABEL_KEYS,
   LIMITS_V7,
 } from '../src/app/project.js';
+
+// Converts a v8 project to the current format (v8 -> v9 -> v10).
+const toV10 = (x, o) => migrateV9toV10(migrateV8toV9(x, o), o);
 
 const schema = JSON.parse(await fs.readFile(new URL('../schema/project.v2.schema.json', import.meta.url), 'utf8'));
 
@@ -138,7 +141,7 @@ rejects('prefix over 40', (p) => { p.project.findingPrefix = 'P'.repeat(41); }, 
 rejects('bad scoring mode', (p) => { p.project.scoring.mode = 'dread'; }, /must be one of/);
 rejects('missing backToSummaryLinks', (p) => { delete p.project.backToSummaryLinks; }, /backToSummaryLinks: missing/);
 rejects('control character in a label', (p) => { p.project.labels.page = 'Pa\u0001ge'; }, /cannot be written to Word/);
-rejects('newer schema 10', (p) => { p.schemaVersion = 10; }, /newer version/);
+rejects('newer schema 11', (p) => { p.schemaVersion = 11; }, /newer version/);
 
 test('v1 still rejects the v2-only auto tall mode', async () => {
   const p = createEmptyProjectV1();
@@ -176,7 +179,7 @@ for (const name of ['small', 'bounds']) {
     assert.equal(r.migratedFrom, 1);
     assert.equal(r.overBudgetBytes, 0);
     const v2 = r.project;
-    assert.equal(v2.schemaVersion, 9); // v1 -> v2 -> v3 -> v4 -> v5 -> v6 -> v7 -> v8 -> v9; the v1 values are checked below
+    assert.equal(v2.schemaVersion, 10); // v1 -> v2 -> v3 -> v4 -> v5 -> v6 -> v7 -> v8 -> v9; the v1 values are checked below
     assert.equal(v2.appVersion, '0.2.0');
     assert.equal(v2.createdAt, v1.createdAt);
     assert.equal(v2.savedAt, v1.savedAt);
@@ -232,7 +235,7 @@ test('a v2 file opens converted through v3, v4, v5 and v6 to v7, with nothing el
   const r = await openText(raw);
   assert.equal(r.ok, true, JSON.stringify(r.errors));
   assert.equal(r.migratedFrom, 2);
-  assert.deepEqual(r.project, migrateV8toV9(migrateV7toV8(migrateV6toV7(migrateV5toV6(migrateV4toV5(migrateV3toV4(migrateV2toV3(JSON.parse(raw), { appVersion: '0.2.0' }), { appVersion: '0.2.0' }), { appVersion: '0.2.0' }), { appVersion: '0.2.0' }), { appVersion: '0.2.0' }))));
+  assert.deepEqual(r.project, toV10(migrateV7toV8(migrateV6toV7(migrateV5toV6(migrateV4toV5(migrateV3toV4(migrateV2toV3(JSON.parse(raw), { appVersion: '0.2.0' }), { appVersion: '0.2.0' }), { appVersion: '0.2.0' }), { appVersion: '0.2.0' }), { appVersion: '0.2.0' }))));
 });
 
 test('an invalid v1 file is refused before migration', async () => {

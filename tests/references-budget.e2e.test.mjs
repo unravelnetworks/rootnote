@@ -51,7 +51,7 @@ function nearLimitProject(make = createEmptyProject) {
   p.findings = Array.from({ length: 20 }, (_, i) => ({ id: `F-${String(i + 1).padStart(3, '0')}`, title: `Budget finding ${i + 1}`, rating: null, cvss: null,
     affectedAssets: [], description: '', impact: '', threat: '', recommendation: '', formats: defaultFormats(), details: [], status: 'open',
     evidence: i ? [] : p.images.map((im) => im.id), ...(i ? {} : { references: [{ title: 'Old', url: '' }] }),
-    ...(p.schemaVersion >= 6 ? { cwe: '', vulnerabilityType: '' } : {}), ...(p.schemaVersion >= 9 ? { sectionText: {} } : {}) }));
+    ...(p.schemaVersion >= 6 ? { cwe: '', vulnerabilityType: '' } : {}), ...(p.schemaVersion >= 9 ? { sectionText: {} } : {}), ...(p.schemaVersion >= 10 ? { partText: {} } : {}) }));
   p.project.nextFindingNumber = 21;
   p.project.nextImageNumber = 10;
   let need = TEST_FILE_BYTES - 16 - Buffer.byteLength(JSON.stringify(p));

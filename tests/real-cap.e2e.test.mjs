@@ -60,7 +60,7 @@ function nearCap(headroom) {
   d.appVersion = APP_VERSION;
   d.findings = Array.from({ length: 150 }, (_, i) => ({ id: findingId(i + 1), title: `Finding ${i + 1}`, rating: 'High', cvss: null,
     affectedAssets: [], description: '', impact: '', threat: '', recommendation: '', formats: defaultFormats(), details: [], evidence: [],
-    references: [], status: 'open', cwe: '', vulnerabilityType: '', sectionText: {} }));
+    references: [], status: 'open', cwe: '', vulnerabilityType: '', sectionText: {}, partText: {} }));
   const per = Math.ceil(png(980, 700, 1).length / 3) * 4 + 300;
   const n = Math.floor((LIMITS.fileBytes - headroom - 3e6) / per);
   d.images = Array.from({ length: n }, (_, i) => image(i + 1, png(980, 700, (i * 37) % 251 + 1), 980, 700));

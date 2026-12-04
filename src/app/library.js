@@ -209,6 +209,7 @@ export function findingFromEntry(entry, number) {
   f.cwe = entry.cwe ?? '';
   f.vulnerabilityType = entry.vulnerabilityType ?? '';
   f.sectionText = {}; // custom-section text is not kept in the library
+  f.partText = {}; // nor is part text (v10)
   if (entry.references?.length) f.references = entry.references.map((r) => ({ title: r.title, url: r.url }));
   return f;
 }

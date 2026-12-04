@@ -1,6 +1,6 @@
 {
   "format": "fieldnote-project",
-  "schemaVersion": 9,
+  "schemaVersion": 10,
   "createdAt": "2026-10-28T09:00:00.000Z",
   "savedAt": "2026-10-28T09:00:00.000Z",
   "project": {
@@ -233,7 +233,9 @@
       "executiveSummary": "plain",
       "scope": "plain",
       "ratingMethod": "plain"
-    }
+    },
+    "sectionParts": {},
+    "sectionTemplates": {}
   },
   "findings": [
     {
@@ -311,7 +313,8 @@
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html"
         }
       ],
-      "sectionText": {}
+      "sectionText": {},
+      "partText": {}
     },
     {
       "id": "F-002",
@@ -382,7 +385,8 @@
           "url": "https://cwe.mitre.org/data/definitions/639.html"
         }
       ],
-      "sectionText": {}
+      "sectionText": {},
+      "partText": {}
     },
     {
       "id": "F-003",
@@ -448,7 +452,8 @@
           "url": "https://cwe.mitre.org/data/definitions/79.html"
         }
       ],
-      "sectionText": {}
+      "sectionText": {},
+      "partText": {}
     },
     {
       "id": "F-004",
@@ -497,7 +502,8 @@
           "url": "https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/"
         }
       ],
-      "sectionText": {}
+      "sectionText": {},
+      "partText": {}
     },
     {
       "id": "F-005",
@@ -546,7 +552,8 @@
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
         }
       ],
-      "sectionText": {}
+      "sectionText": {},
+      "partText": {}
     },
     {
       "id": "F-006",
@@ -602,7 +609,8 @@
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
         }
       ],
-      "sectionText": {}
+      "sectionText": {},
+      "partText": {}
     },
     {
       "id": "F-007",
@@ -657,7 +665,8 @@
           "url": "https://cwe.mitre.org/data/definitions/209.html"
         }
       ],
-      "sectionText": {}
+      "sectionText": {},
+      "partText": {}
     },
     {
       "id": "F-008",
@@ -701,7 +710,8 @@
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
         }
       ],
-      "sectionText": {}
+      "sectionText": {},
+      "partText": {}
     }
   ],
   "images": [

@@ -6,7 +6,7 @@
 import { stripImageMetadata } from './image-metadata.js';
 
 export const FORMAT = 'fieldnote-project';
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 // Bounds of schema v1-v7 files (v1 also allows at most 31 images). Frozen: older files are
 // checked against the bounds they were written under.
 export const LIMITS_V7 = Object.freeze({
@@ -31,11 +31,15 @@ export const LIMITS_V8 = Object.freeze({ ...LIMITS_V7, fileBytes: 268435456, fin
 // Schema v9: the same report limits, plus finding custom sections (at most 12 per report) and
 // at most 120,000 characters of custom-section text per finding (20,000 per section).
 export const LIMITS_V9 = Object.freeze({ ...LIMITS_V8, findingSections: 12, sectionTextPerFinding: 120000 });
+// Schema v10: the same, plus parts (at most 8 per section, 40 per report) and starter text
+// (20,000 characters per value and per section, 120,000 in all). A section's own text and its
+// parts share that section's 20,000 characters in each finding.
+export const LIMITS_V10 = Object.freeze({ ...LIMITS_V9, partsPerSection: 8, parts: 40, templateValue: 20000, templatesTotal: 120000 });
 /** The limits of the current format: what this version saves and edits. */
-export const LIMITS = LIMITS_V9;
+export const LIMITS = LIMITS_V10;
 /** The bounds a file of this schema version is checked against, or null for an unknown version. */
 export function limitsForVersion(v) {
-  return v === 9 ? LIMITS_V9 : v === 8 ? LIMITS_V8 : Number.isInteger(v) && v >= 1 && v <= 7 ? LIMITS_V7 : null;
+  return v === 10 ? LIMITS_V10 : v === 9 ? LIMITS_V9 : v === 8 ? LIMITS_V8 : Number.isInteger(v) && v >= 1 && v <= 7 ? LIMITS_V7 : null;
 }
 /** A size in the app's unit: binary MB, as the app has always shown them. */
 export const megabytes = (bytes) => `${Math.round(bytes / 1048576)} MB`;
@@ -70,6 +74,13 @@ export const CUSTOM_SECTION_ID = /^[A-Za-z][A-Za-z0-9_]{0,23}$/;
 export const TEXT_FORMATS_V9 = Object.freeze(['plain', 'code', 'rich']);
 /** v9: the report prose that has a format of its own (plain or rich). */
 export const REPORT_FORMAT_KEYS = Object.freeze(['executiveSummary', 'scope', 'ratingMethod']);
+/** v10: the built-in finding sections that can have parts and starter text (own finding
+ * sections can too). */
+export const PART_SECTIONS = Object.freeze(['description', 'impact', 'threat', 'recommendation']);
+/** v10: a part id, the same grammar as custom section ids. */
+export const PART_ID = CUSTOM_SECTION_ID;
+/** A new part id: "P" and 23 hex digits of a random UUID; never from its title. */
+export const newPartId = () => `P${crypto.randomUUID().replace(/-/g, '').slice(0, 23)}`;
 /** The finding-layout key of a finding custom section (v9). */
 export const findingSectionKey = (id) => `fsec-${id}`;
 export const CWE_ID = /^CWE-[0-9]{1,5}$/;
@@ -147,6 +158,8 @@ const PROJECT_KEYS_V6 = [...PROJECT_KEYS_V5, 'customSections', 'classificationDi
 const FINDING_KEYS_V6 = [...FINDING_KEYS_V4, 'cwe', 'vulnerabilityType'];
 const PROJECT_KEYS_V9 = [...PROJECT_KEYS_V6, 'findingCustomSections', 'reportFormats'];
 const FINDING_KEYS_V9 = [...FINDING_KEYS_V6, 'sectionText'];
+const PROJECT_KEYS_V10 = [...PROJECT_KEYS_V9, 'sectionParts', 'sectionTemplates'];
+const FINDING_KEYS_V10 = [...FINDING_KEYS_V9, 'partText'];
 const IMAGE_KEYS = ['id', 'mime', 'dataUrl', 'width', 'height', 'bytes', 'sha256', 'caption',
   'tallMode', 'originalName'];
 
@@ -232,7 +245,7 @@ function defaultSettings({ migrated }) {
 const noLogo = () => ({ imageId: null, front: true, header: false, footer: false });
 
 /** New projects are schema v7 (createEmptyProjectV7). */
-export const createEmptyProject = (now = new Date()) => createEmptyProjectV9(now);
+export const createEmptyProject = (now = new Date()) => createEmptyProjectV10(now);
 
 /** Schema v3 empty project, kept for tests and fixtures of the v3 format. Screenshots go into
  * Additional details, so the separate Evidence gallery section starts disabled (v3 notes). */
@@ -464,6 +477,15 @@ export function createEmptyProjectV9(now = new Date()) {
   return p;
 }
 const defaultReportFormats = () => Object.fromEntries(REPORT_FORMAT_KEYS.map((k) => [k, 'plain']));
+
+/** Schema v10 empty project: v9 with no parts and no starter text. */
+export function createEmptyProjectV10(now = new Date()) {
+  const p = createEmptyProjectV9(now);
+  p.schemaVersion = 10;
+  p.project.sectionParts = {};
+  p.project.sectionTemplates = {};
+  return p;
+}
 
 /** Converts a validated schema v8 project to v9 without changing any content: no finding custom
  * sections, plain report prose, and an empty custom-section text map on every finding. Every
@@ -743,6 +765,28 @@ export async function validateProjectFileV8(raw, rawBytes, { decodeImage } = {})
   return validateProjectData(data, { decodeImage });
 }
 
+/** Converts a validated schema v9 project to v10 without changing any content: no parts, no
+ * starter text, and an empty part-text map on every finding. */
+export function migrateV9toV10(v9, { appVersion } = {}) {
+  const project = structuredClone(v9.project);
+  project.sectionParts = {};
+  project.sectionTemplates = {};
+  const out = { format: FORMAT, schemaVersion: 10 };
+  if (appVersion !== undefined) out.appVersion = appVersion;
+  else if (v9.appVersion !== undefined) out.appVersion = v9.appVersion;
+  return { ...out, createdAt: v9.createdAt, savedAt: v9.savedAt, project, findings: v9.findings.map((f) => ({ ...structuredClone(f), partText: {} })), images: v9.images.map((im) => ({ ...im })) };
+}
+
+/** Validates a native schema v10 file in full and refuses any other version. */
+export async function validateProjectFileV10(raw, rawBytes, { decodeImage } = {}) {
+  if (rawBytes > LIMITS_V10.fileBytes) return fileTooLarge(rawBytes, LIMITS_V10.fileBytes);
+  let data;
+  try { data = JSON.parse(raw); } catch { return { ok: false, errors: ['File is not valid JSON.'] }; }
+  if (!isObject(data) || data.format !== FORMAT) return { ok: false, errors: ['Not a project file (missing format marker).'] };
+  if (data.schemaVersion !== 10) return { ok: false, errors: ['Not a schema v10 project file.'] };
+  return validateProjectData(data, { decodeImage });
+}
+
 /** Validates a native schema v9 file in full and refuses any other version. */
 export async function validateProjectFileV9(raw, rawBytes, { decodeImage } = {}) {
   if (rawBytes > LIMITS_V9.fileBytes) return fileTooLarge(rawBytes, LIMITS_V9.fileBytes);
@@ -870,7 +914,8 @@ async function openParsed(data, rawBytes, { appVersion, decodeImage, onProgress,
   const v6 = from <= 5 ? migrateV5toV6(v5, { appVersion }) : checked.project;
   const v7 = from <= 6 ? migrateV6toV7(v6, { appVersion }) : checked.project;
   const v8 = from <= 7 ? migrateV7toV8(v7, { appVersion }) : checked.project;
-  const project = migrateV8toV9(v8, { appVersion });
+  const v9 = from <= 8 ? migrateV8toV9(v8, { appVersion }) : checked.project;
+  const project = migrateV9toV10(v9, { appVersion });
   // Images were fully checked in the file's own version; the v8 pass checks only the
   // converted structure. skipImageData is internal and cannot be set by callers or files.
   const again = await validateProjectData(project, { skipImageData: true });
@@ -975,10 +1020,11 @@ async function validateProjectData(data, { decodeImage, skipImageData = false, o
   const p = data.project;
   const logos = new Map(); // logo role -> image id
   const findingSectionIds = new Set(); // v9: ids of the report's finding custom sections
+  const partDefs = new Map(); // v10: section key that can have parts -> Set of its part ids
   if (!isObject(p)) {
     err('project', 'missing');
   } else {
-    checkKeys(p, v === 1 ? PROJECT_KEYS_V1 : v >= 9 ? PROJECT_KEYS_V9 : v >= 6 ? PROJECT_KEYS_V6 : v === 5 ? PROJECT_KEYS_V5 : v === 4 ? PROJECT_KEYS_V4 : PROJECT_KEYS_V2, 'project');
+    checkKeys(p, v === 1 ? PROJECT_KEYS_V1 : v >= 10 ? PROJECT_KEYS_V10 : v >= 9 ? PROJECT_KEYS_V9 : v >= 6 ? PROJECT_KEYS_V6 : v === 5 ? PROJECT_KEYS_V5 : v === 4 ? PROJECT_KEYS_V4 : PROJECT_KEYS_V2, 'project');
     line(p.title, 'project.title', true);
     for (const k of ['client', 'testerName', 'organisation', 'classification']) line(p[k], `project.${k}`);
     if (p.reportVersion !== undefined && (typeof p.reportVersion !== 'string' || p.reportVersion.length > 32)) err('project.reportVersion', 'invalid');
@@ -995,7 +1041,7 @@ async function validateProjectData(data, { decodeImage, skipImageData = false, o
       if (p.logoImageId !== undefined && p.logoImageId !== null && !(typeof p.logoImageId === 'string' && IMAGE_ID.test(p.logoImageId))) err('project.logoImageId', 'invalid image id');
       if (typeof p.logoImageId === 'string') logos.set('logo', p.logoImageId);
     } else {
-      validateSettingsV2(p, { err, line, text, label, bool, object, logos, v, findingSectionIds });
+      validateSettingsV2(p, { err, line, text, label, bool, object, logos, v, findingSectionIds, partDefs });
     }
   }
 
@@ -1014,7 +1060,7 @@ async function validateProjectData(data, { decodeImage, skipImageData = false, o
   findings.forEach((f, i) => {
     const path = `findings[${i}]`;
     if (!isObject(f)) return err(path, 'must be an object');
-    checkKeys(f, v === 1 ? FINDING_KEYS_V1 : v >= 9 ? FINDING_KEYS_V9 : v >= 6 ? FINDING_KEYS_V6 : v >= 4 ? FINDING_KEYS_V4 : FINDING_KEYS_V2, path);
+    checkKeys(f, v === 1 ? FINDING_KEYS_V1 : v >= 10 ? FINDING_KEYS_V10 : v >= 9 ? FINDING_KEYS_V9 : v >= 6 ? FINDING_KEYS_V6 : v >= 4 ? FINDING_KEYS_V4 : FINDING_KEYS_V2, path);
     if (typeof f.id !== 'string' || !FINDING_ID.test(f.id)) err(`${path}.id`, 'must look like F-001');
     else if (findingIds.has(f.id)) err(`${path}.id`, `duplicate ${f.id}`);
     else { findingIds.add(f.id); maxFinding = Math.max(maxFinding, Number(f.id.slice(2))); }
@@ -1035,6 +1081,7 @@ async function validateProjectData(data, { decodeImage, skipImageData = false, o
       }
       if (v >= 3 && f.details !== undefined) validateDetailBlocks(f.details, `${path}.details`, err, v);
       if (v >= 9) validateSectionText(f.sectionText, `${path}.sectionText`, err, findingSectionIds);
+      if (v >= 10) validatePartText(f, `${path}.partText`, err, partDefs);
       if (v >= 4) {
         if (!Object.hasOwn(f, 'status')) err(`${path}.status`, 'missing');
         else if (!(f.status === null || FINDING_STATUSES.includes(f.status))) err(`${path}.status`, `must be one of ${FINDING_STATUSES.join(', ')} or null`);
@@ -1189,6 +1236,112 @@ function validateSectionText(map, path, err, ids) {
   if (total > LIMITS_V9.sectionTextPerFinding) err(path, `custom sections total ${total} characters; the limit is ${LIMITS_V9.sectionTextPerFinding}`);
 }
 
+/** v10: the keys that can have parts: the built-in prose sections and the report's own finding
+ * sections (fsec-<id>). */
+export const partSectionKeys = (project) => [...PART_SECTIONS, ...(project.findingCustomSections || []).map((c) => findingSectionKey(c.id))];
+
+/** One { text, format } value (part text or starter text); false if it is not well formed. */
+function textValue(value, at, err, max) {
+  if (!isObject(value)) { err(at, 'must be an object'); return false; }
+  let ok = true;
+  for (const k of Object.keys(value)) if (k !== 'text' && k !== 'format') { err(at, `unknown field "${k}"`); ok = false; }
+  if (typeof value.text !== 'string') { err(`${at}.text`, 'must be text'); ok = false; }
+  else if (value.text.length > max) { err(`${at}.text`, `more than ${max} characters`); ok = false; }
+  if (!TEXT_FORMATS_V9.includes(value.format)) { err(`${at}.format`, 'must be plain, code or rich'); ok = false; }
+  return ok;
+}
+
+/** The characters a finding uses in one section that can have parts: its own text (the field,
+ * or the own section's text) plus all its parts. Hidden values count. */
+export function sectionUse(finding, key) {
+  const own = key.startsWith('fsec-') ? finding.sectionText?.[key.slice(5)]?.text : finding[key];
+  const parts = finding.partText?.[key];
+  return (typeof own === 'string' ? own.length : 0)
+    + (isObject(parts) ? Object.values(parts).reduce((n, v) => n + (isObject(v) && typeof v.text === 'string' ? v.text.length : 0), 0) : 0);
+}
+
+/** v10 per-finding part text: only defined parts of defined sections, each { text, format }.
+ * A section's own text and its parts share that section's limit; own sections' text and parts
+ * share the own-section budget. */
+function validatePartText(f, path, err, defs) {
+  const map = f.partText;
+  if (!isObject(map) || Array.isArray(map)) return err(path, 'must be an object');
+  for (const key of Object.keys(map)) {
+    const at = `${path}.${key}`;
+    if (RESERVED_KEYS.has(key) || !defs.has(key)) { err(at, 'is not a section with parts'); continue; }
+    const parts = map[key];
+    if (!isObject(parts) || Array.isArray(parts)) { err(at, 'must be an object'); continue; }
+    for (const id of Object.keys(parts)) {
+      if (RESERVED_KEYS.has(id) || !defs.get(key).has(id)) { err(`${at}.${id}`, "is not one of the section's parts"); continue; }
+      textValue(parts[id], `${at}.${id}`, err, LIMITS_V10.text);
+    }
+  }
+  let own = 0;
+  for (const key of defs.keys()) {
+    const used = sectionUse(f, key);
+    if (used > LIMITS_V10.text) err(path, `${key} and its parts total ${used} characters; the limit is ${LIMITS_V10.text}`);
+    if (key.startsWith('fsec-')) own += used;
+  }
+  if (own > LIMITS_V10.sectionTextPerFinding) err(path, `own sections and their parts total ${own} characters; the limit is ${LIMITS_V10.sectionTextPerFinding}`);
+}
+
+/** v10 settings: part definitions and starter text. Fills defs with every section key that can
+ * have parts (eligible), mapped to the ids of its parts. */
+function validateParts(p, err, defs, findingSectionIds) {
+  const eligible = [...PART_SECTIONS, ...[...findingSectionIds].map(findingSectionKey)];
+  for (const key of eligible) defs.set(key, new Set());
+  const parts = p.sectionParts;
+  let total = 0;
+  if (!isObject(parts) || Array.isArray(parts)) err('project.sectionParts', 'must be an object');
+  else for (const key of Object.keys(parts)) {
+    const path = `project.sectionParts.${key}`;
+    if (RESERVED_KEYS.has(key) || !defs.has(key)) { err(path, 'is not a section that can have parts'); continue; }
+    const list = parts[key];
+    if (!Array.isArray(list) || list.length > LIMITS_V10.partsPerSection) { err(path, `must be a list of at most ${LIMITS_V10.partsPerSection}`); continue; }
+    total += list.length;
+    const titles = new Set();
+    list.forEach((c, i) => {
+      const at = `${path}[${i}]`;
+      if (!isObject(c)) return err(at, 'must be an object');
+      for (const k of Object.keys(c)) if (k !== 'id' && k !== 'title') err(at, `unknown field "${k}"`);
+      if (typeof c.id !== 'string' || !PART_ID.test(c.id)) err(`${at}.id`, 'must be a letter then up to 23 letters, digits or _');
+      else if (RESERVED_KEYS.has(c.id)) err(`${at}.id`, `${c.id} is a reserved name`);
+      else if (defs.get(key).has(c.id)) err(`${at}.id`, `duplicate ${c.id}`);
+      else defs.get(key).add(c.id);
+      const titleErrors = customTitleErrors(c.title);
+      for (const m of titleErrors) err(`${at}.title`, m);
+      if (!titleErrors.length) {
+        const t = c.title.toLowerCase();
+        if (titles.has(t)) err(`${at}.title`, `duplicate part title "${c.title}"`);
+        titles.add(t);
+      }
+    });
+  }
+  if (total > LIMITS_V10.parts) err('project.sectionParts', `${total} parts; the limit is ${LIMITS_V10.parts}`);
+  const templates = p.sectionTemplates;
+  let all = 0;
+  if (!isObject(templates) || Array.isArray(templates)) return err('project.sectionTemplates', 'must be an object');
+  for (const key of Object.keys(templates)) {
+    const path = `project.sectionTemplates.${key}`;
+    if (RESERVED_KEYS.has(key) || !defs.has(key)) { err(path, 'is not a section that can have starter text'); continue; }
+    const t = templates[key];
+    if (!isObject(t) || Array.isArray(t)) { err(path, 'must be an object'); continue; }
+    for (const k of Object.keys(t)) if (k !== 'opening' && k !== 'parts') err(path, `unknown field "${k}"`);
+    let section = 0;
+    if (t.opening !== undefined && textValue(t.opening, `${path}.opening`, err, LIMITS_V10.templateValue)) section += t.opening.text.length;
+    if (t.parts !== undefined) {
+      if (!isObject(t.parts) || Array.isArray(t.parts)) err(`${path}.parts`, 'must be an object');
+      else for (const id of Object.keys(t.parts)) {
+        if (RESERVED_KEYS.has(id) || !defs.get(key).has(id)) { err(`${path}.parts.${id}`, "is not one of the section's parts"); continue; }
+        if (textValue(t.parts[id], `${path}.parts.${id}`, err, LIMITS_V10.templateValue)) section += t.parts[id].text.length;
+      }
+    }
+    if (section > LIMITS_V10.templateValue) err(path, `starter text for this section totals ${section} characters; the limit is ${LIMITS_V10.templateValue}`);
+    all += section;
+  }
+  if (all > LIMITS_V10.templatesTotal) err('project.sectionTemplates', `starter text totals ${all} characters; the limit is ${LIMITS_V10.templatesTotal}`);
+}
+
 function validateDetailBlocks(blocks, path, err, v) {
   if (!Array.isArray(blocks) || blocks.length > LIMITS.detailBlocks) return err(path, `must be a list of at most ${LIMITS.detailBlocks} blocks`);
   const ids = new Set();
@@ -1212,7 +1365,7 @@ function validateDetailBlocks(blocks, path, err, v) {
   if (total > LIMITS.text) err(path, `text blocks total ${total} characters; the limit is ${LIMITS.text}`);
 }
 
-function validateSettingsV2(p, { err, line, text, label, bool, object, logos, v, findingSectionIds = new Set() }) {
+function validateSettingsV2(p, { err, line, text, label, bool, object, logos, v, findingSectionIds = new Set(), partDefs = new Map() }) {
   const sources = v >= 4 ? ENGAGEMENT_SOURCES_V4 : ENGAGEMENT_SOURCES;
   const labelKeys = v >= 6 ? LABEL_KEYS_V6 : v >= 4 ? LABEL_KEYS_V4 : LABEL_KEYS;
   // v6: custom sections, each with exactly one report row whose label is its title.
@@ -1249,6 +1402,7 @@ function validateSettingsV2(p, { err, line, text, label, bool, object, logos, v,
       else findingSectionIds.add(c.id);
       for (const m of customTitleErrors(c.title)) err(`${path}.title`, m);
     });
+    if (v >= 10) validateParts(p, err, partDefs, findingSectionIds);
     const f = p.reportFormats;
     if (!isObject(f)) err('project.reportFormats', 'must be an object');
     else {
@@ -1372,9 +1526,9 @@ function isObject(v) {
 /** What "New report from settings" keeps and leaves behind, as shown to the user first. */
 export const SETTINGS_KEPT = Object.freeze(['your name and organisation', 'paper size, colour and classification', 'cover on/off and your logo',
   'scoring mode and where finding status is shown', 'report layout (sections, order, names) and labels', 'engagement table rows (names only)',
-  'the "How findings are rated" text', 'your own report sections (names and order; their text starts empty)', 'your own finding sections (names and order)', 'which report texts are formatted', 'where CWE and vulnerability type are shown']);
+  'the "How findings are rated" text', 'your own report sections (names and order; their text starts empty)', 'your own finding sections (names and order)', 'parts of sections (names and order)', 'which report texts are formatted', 'where CWE and vulnerability type are shown']);
 export const SETTINGS_DROPPED = Object.freeze(['title, subtitle and client', 'engagement ID and finding prefix', 'dates, scope and executive summary',
-  'engagement table values', 'the text of your own report sections', 'findings and screenshots', 'each finding\'s CWE and vulnerability type', 'the client logo', 'the engagement status (a new report starts as Draft)']);
+  'engagement table values', 'the text of your own report sections', 'starter text (it can name a client)', 'findings and screenshots', 'each finding\'s CWE and vulnerability type', 'the client logo', 'the engagement status (a new report starts as Draft)']);
 
 /**
  * A new, empty v3 project that copies an allowlist of layout and branding settings from
@@ -1401,6 +1555,9 @@ export function projectFromSettings(doc, now = new Date()) {
   // their text is in each finding, and no finding comes along. Report prose formats come along.
   if (from.findingCustomSections) to.findingCustomSections = from.findingCustomSections.map((c) => ({ id: c.id, title: c.title }));
   if (from.reportFormats) to.reportFormats = { ...from.reportFormats };
+  // v10: parts are layout and come along; starter text can name the client, so it starts empty.
+  if (from.sectionParts) to.sectionParts = structuredClone(from.sectionParts);
+  if (from.sectionTemplates) to.sectionTemplates = {};
   if (from.classificationDisplay) to.classificationDisplay = structuredClone(from.classificationDisplay);
   to.engagement = { rows: from.engagement.rows.map((r) => (r.source === 'custom' ? { ...r, value: '' } : { ...r })) };
   const logo = from.branding.testerLogo;
