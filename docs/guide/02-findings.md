@@ -29,6 +29,23 @@ Below the key facts are the text sections: **Description**, **Impact**, **Recomm
 - A blank line starts a new paragraph.
 - A line that starts with `- ` becomes a bullet.
 
+### Formatted text
+
+Each text box has a format list: **Plain text**, **Formatted** or **Code**. Plain text is the default. Choose **Formatted** for a box where you want:
+
+- `**bold**` and `*italic*`
+- `` `code` `` inside a sentence
+- lines starting with `- ` for bullets, or `1. ` for a numbered list (numbers always start at 1)
+- a line starting with `### ` for a small heading inside the section
+
+Anything else stays exactly as typed. Links, tables and HTML are not formatting; put links in **References**. Switching the format never changes your text, only how it prints.
+
+The **Executive summary**, **Scope** and **How findings are rated** texts can be Formatted too.
+
+### Your own sections
+
+Add sections every finding gets, such as **Result**, **Steps to reproduce** or **Root cause**, in **Sections & scoring** under **Your own finding sections**. Each finding then has a box for each one. A section left empty in a finding is not printed in that finding. Rename, reorder or hide them in the list of finding sections. **Delete** says how many findings have text in the section, and **Undo** brings it all back. A finding's own sections can hold 120,000 characters together.
+
 ## Put steps and screenshots in order
 
 **Additional details** is for the steps to reproduce, with screenshots between them. Point between two blocks to show the insert bar, then choose **Text**, **Code** or **Screenshot** (1).
@@ -53,7 +70,7 @@ Starter findings contain prompts in double brackets, such as `[[affected endpoin
 
 ## Reuse findings with the library
 
-The **Finding library** holds findings you want to use again. It is a separate file that you open and save yourself.
+The **Finding library** holds findings you want to use again. It is a separate file that you open and save yourself. It keeps a finding's standard fields and their formats, but not the text of your own sections; Rootnote says so before saving.
 
 ![The Finding library with the OWASP starter tab marked 1 and Open library marked 2.](__IMG_LIBRARY__)
 
