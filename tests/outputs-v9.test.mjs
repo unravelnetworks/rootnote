@@ -63,8 +63,8 @@ test('CSV: a title repeating a generated header still gets a unique one', () => 
 test('Markdown: rich report prose and custom sections render from the tree; plain text stays escaped', () => {
   const md = reportMarkdown(project());
   assert.match(md, /## Executive summary\n\n### Outcome\n\nOverall \*\*high\*\* risk\./);
-  assert.match(md, /#### Result\n\n##### .*|#### Result\n\n1\. Log in\n2\. Read \*all\*/);
-  assert.match(md, /\-dash first|-dash first/);
+  assert.ok(md.includes('#### Result\n\n1. Log in\n2. Read *all*'), md);
+  assert.ok(md.includes('#### result\n\n\\-dash first'), 'plain text keeps its escaping');
   assert.doesNotMatch(md, /secret/);
   assert.doesNotMatch(md, /'=SUM/, 'no CSV apostrophe outside the CSV');
 });
