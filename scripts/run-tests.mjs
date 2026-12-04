@@ -75,16 +75,15 @@ const isHeavy = (f) => isBrowser(f) && HEAVY.some((h) => f.includes(h));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 mkdirSync(logs, { recursive: true });
 // One runner at a time. The lock is created atomically (wx), so two runners starting together
-// cannot both take it; a lock left by a runner that has ended is removed and taken once more.
+// cannot both take it. Any existing lock refuses the run, even one that looks abandoned: removing
+// it is left to a person who has checked that no run (and no stuck test process) is left.
 function takeLock() {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try { writeFileSync(lockFile, String(process.pid), { flag: 'wx' }); return; } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    let pid = 0;
-    try { pid = Number(readFileSync(lockFile, 'utf8').trim()); } catch {}
-    if (pid && alive(pid)) fail(`another test run is in progress (process ${pid}); wait for it or stop it first`);
-    try { rmSync(lockFile); } catch {}
-  }
-  fail('could not take the test run lock (tests/out/runner.lock)');
+  try { writeFileSync(lockFile, String(process.pid), { flag: 'wx' }); return; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  let pid = 0;
+  try { pid = Number(readFileSync(lockFile, 'utf8').trim()); } catch {}
+  fail(pid && alive(pid)
+    ? `another test run is in progress (process ${pid}); wait for it or stop it first`
+    : `tests/out/runner.lock is left from an earlier run (process ${pid || 'unknown'}, not running). If no test process of that run is still running, delete the file and start again.`);
 }
 takeLock();
 const runId = `r${process.pid}x${randomBytes(4).toString('hex')}`;
@@ -132,6 +131,7 @@ const results = new Map(); // file -> { ok, seconds, note }
 const running = new Map();
 const children = new Set();
 let stopping = false;
+const stuck = new Set(); // pids of test processes that could not be stopped
 // Durations of passing files from earlier runs; anything that is not a sane number of seconds is
 // ignored, so a damaged file can never produce a NaN or endless time limit.
 const timings = {};
@@ -180,7 +180,7 @@ function runFile(file, slot) {
     // files start.
     const timer = setTimeout(() => {
       timedOut = true;
-      if (!killTree(child.pid)) { killFailed = true; stopping = true; finish(null, 'kill-failed'); }
+      if (!killTree(child.pid)) { killFailed = true; stopping = true; stuck.add(child.pid); finish(null, 'kill-failed'); }
     }, limit);
     const finish = (code, signal) => {
       if (finished) return;
@@ -218,7 +218,14 @@ async function pool(queue, width) {
 
 function release() { try { if (readFileSync(lockFile, 'utf8').trim() === String(process.pid)) rmSync(lockFile); } catch {} }
 // Stopped with Ctrl+C: stop this run's test processes and browsers, then release the lock.
-process.on('SIGINT', () => { stopping = true; for (const c of children) killTree(c.pid); closeOwned(); release(); process.exit(130); });
+// The lock is kept when a test process could not be stopped, so no new run overlaps it.
+process.on('SIGINT', () => {
+  stopping = true;
+  for (const c of children) if (!killTree(c.pid)) stuck.add(c.pid);
+  closeOwned();
+  if (!stuck.size) release(); else console.log(`Test process(es) ${[...stuck].join(', ')} could not be stopped; tests/out/runner.lock is kept.`);
+  process.exit(130);
+});
 
 let info;
 try { info = prepare(); } catch (e) { release(); fail(`build failed: ${(e.stderr || e.message || '').toString().trim().split('\n').slice(-3).join(' ')}`); }
@@ -231,13 +238,15 @@ await pool(files.filter(isHeavy), 1);
 await pool(files.filter((f) => isBrowser(f) && !isHeavy(f)).sort((a, b) => (timings[b] ?? 60) - (timings[a] ?? 60)), jobs);
 writeFileSync(timingsFile, JSON.stringify(timings, null, 1) + '\n');
 const after = closeOwned();
-release();
+for (const pid of [...stuck]) if (!alive(pid)) stuck.delete(pid);
+if (!stuck.size && !after.failed) release();
+else console.log(`Some test processes of this run are still running${stuck.size ? ` (${[...stuck].join(', ')})` : ''}; tests/out/runner.lock is kept until you have stopped them and deleted it.`);
 const missing = files.filter((f) => !results.has(f));
 const failed = [...results].filter(([, r]) => !r.ok).map(([f]) => f);
 console.log(progress(true));
 if (failed.length) console.log(`Failed:\n${failed.map((f) => `  ${f}`).join('\n')}`);
 if (missing.length) console.log(`Not run (stopped early):\n${missing.map((f) => `  ${f}`).join('\n')}`);
 if (after.failed) console.log(`${after.failed} test browser process(es) of this run could not be closed.`);
-const bad = failed.length + missing.length + (after.failed ? 1 : 0);
+const bad = failed.length + missing.length + (after.failed || stuck.size ? 1 : 0);
 console.log(`ALLDONE fails=${bad}`);
 process.exit(bad ? 1 : 0);
