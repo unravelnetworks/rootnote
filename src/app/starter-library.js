@@ -6,8 +6,8 @@ import data from './starter-library.json' with { type: 'json' };
 
 export const STARTER_LIBRARY = Object.freeze({ ...data, entries: Object.freeze(data.entries.map((e) => Object.freeze(e))) });
 
-/** Unfilled [[...]] prompts in a text: the starter entries' observation prompts. A prompt starts
- * with a letter, so nested lists in payloads and code ([['cat', 'flag.txt']], [[1, 2]]) are not
- * counted. */
-export const PROMPT = /\[\[(?=\p{L})[^\[\]\n]{1,300}\]\]/gu;
+/** Unfilled [[...]] prompts in a text: the starter entries' observation prompts. A prompt's text
+ * starts with a letter (after any spaces), so quoted or numeric lists in payloads and code
+ * ([['cat', 'flag.txt']], [[1, 2]]) are not counted. A list of bare words ([[foo, bar]]) still is. */
+export const PROMPT = /\[\[(?=[ \t]*\p{L})[^\[\]\n]{1,300}\]\]/gu;
 export const countPrompts = (s) => (typeof s === 'string' ? (s.match(PROMPT) || []).length : 0);

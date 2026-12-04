@@ -119,3 +119,17 @@ test('payload lists in double brackets are not prompts; real prompts still are (
   assert.equal(countPrompts('[[affected endpoint]] and [[time, environment or access limits; "None" if none]]'), 2);
   assert.equal(countPrompts('[[Überprüfung]]'), 1, 'any letter');
 });
+
+test('every prompt shipped in the starter library and starter projects is still recognised', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { countPrompts } = await import('../src/app/starter-library.js');
+  const OLD = /\[\[[^\[\]\n]{1,300}\]\]/g; // the rule before 0.6.1
+  const strings = [];
+  const walk = (v) => { if (typeof v === 'string') strings.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  for (const p of ['../src/app/starter-library.json', '../release-template/starters/web-application-test.rootnote.json', '../release-template/starters/api-test.rootnote.json']) walk(JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8')));
+  const old = strings.reduce((n, s) => n + (s.match(OLD) || []).length, 0);
+  assert.ok(old > 100, `${old} shipped prompts`);
+  assert.equal(strings.reduce((n, s) => n + countPrompts(s), 0), old);
+  assert.equal(countPrompts('[[ affected endpoint ]]'), 1, 'spaces before the letter');
+  assert.equal(countPrompts('[[foo, bar]]'), 1, 'a list of bare words still looks like a prompt');
+});
