@@ -38,6 +38,9 @@ function plain(v) {
 // Firefox has no File System Access save picker, so there is nothing to remove: the app
 // takes its download path as it would for a real Firefox user.
 async function launch(name, port, { downloadDir, colorScheme } = {}) {
+  // scripts/run-tests.mjs runs test files side by side; each worker gets its own port range
+  // (ROOTNOTE_PORT_OFFSET, a multiple of 1000), so files that use the same port never collide.
+  port += Number(process.env.ROOTNOTE_PORT_OFFSET || 0);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rootnote-' + name + '-'));
   // Keep first-run pages and update checks out of the way of the test profile.
   fs.writeFileSync(path.join(profile, 'user.js'), [

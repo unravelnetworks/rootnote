@@ -258,7 +258,8 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       canPickSaveLocation() ? ['Save as…', () => saveProject({ saveAs: true }), { 'data-testid': 'save-as' }] : null,
       canPickSaveLocation() ? ['Download project file', () => saveProject({ download: true }), { 'data-testid': 'download-project' }] : null,
       ['Dark theme', toggleTheme, { 'data-testid': 'theme-toggle', 'aria-pressed': String(savedTheme() === 'dark') }],
-      ['Guide (online, new tab)', null, { href: 'https://rootnote.unravelnetworks.com/guide/', 'data-testid': 'guide-link' }],
+      // The visible name is just "Guide"; screen readers and the tooltip still say it opens a new tab.
+      ['Guide', null, { href: 'https://rootnote.unravelnetworks.com/guide/', 'data-testid': 'guide-link', 'aria-label': 'Guide (online, opens in a new tab)', title: 'Opens the online guide in a new tab' }],
       ['About & licences', showNotices, { 'data-testid': 'licences' }]]);
   }
 
