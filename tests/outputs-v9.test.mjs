@@ -98,3 +98,17 @@ test('CSV headers stay unique after formula neutralisation', () => {
   const [header] = parseCsv(findingsCsv(d));
   assert.equal(new Set(header).size, header.length, header.join(' | '));
 });
+
+test('token warnings follow formatted text: split tokens that print are found; inline code is not (Codex 224)', async () => {
+  const { checklist } = await import('../src/editor/checklist.js');
+  const d = project();
+  d.project.client = 'Fictional client';
+  d.findings[0].description = 'Owned by {cl**ient**}';
+  d.findings[0].formats = { ...d.findings[0].formats, description: 'rich' };
+  d.findings[0].recommendation = 'Run `curl {client}` as shown';
+  d.findings[0].formats.recommendation = 'rich';
+  d.findings[0].threat = '{client} plain';
+  const w = checklist(d).filter((x) => x.go === 'F-001' && x.kind === 'token').map((x) => x.text).join('\n');
+  assert.match(w, /\{client\} in Description and Threat/);
+  assert.doesNotMatch(w, /Recommendations/);
+});

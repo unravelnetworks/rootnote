@@ -4,7 +4,7 @@
 // or a finding id.
 import { resolveFindingPrefix, screenshotRefs } from '../app/project.js';
 import { countPrompts } from '../app/starter-library.js';
-import { tokensIn } from '../app/name-tokens.js';
+import { tokensIn, richTokensIn } from '../app/name-tokens.js';
 import { parseRich, richToPlain } from '../app/rich.js';
 import { cvssVersion, reportCvssVersion, staleCvssLabel } from '../scoring/index.js';
 
@@ -14,8 +14,8 @@ const PLACEHOLDER = /\b(TODO|TBD|FIXME|lorem ipsum|XXX)\b|\[(insert|placeholder)
  * list of [field name, text]. Hidden sections count too: they can be shown later. */
 function tokenWarning(warnings, where, go, fields) {
   const at = { client: [], application: [] };
-  for (const [name, text] of fields) {
-    const n = tokensIn(text);
+  for (const [name, text, format] of fields) {
+    const n = format === 'rich' ? richTokensIn(text) : tokensIn(text);
     for (const t of ['client', 'application']) if (n[t] && !at[t].includes(name)) at[t].push(name);
   }
   const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
@@ -49,9 +49,9 @@ export function checklist(doc) {
   };
   tokenWarning(warnings, 'Details & cover', 'details', [['Report title', p.title], ['Subtitle', p.subtitle], ['Client', p.client],
     ['Tester', p.testerName], ['Organisation', p.organisation], ['Report version', p.reportVersion], ['Classification', p.classification],
-    ['Engagement ID', p.engagementId], ['Scope', p.scope], ['Executive summary', p.executiveSummary], ['Rating method', p.ratingMethod?.text],
-    ...(p.customSections ?? []).flatMap((c) => [['Custom sections', c.title], ['Custom sections', c.text]]),
-    ...p.engagement.rows.flatMap((r) => [['Engagement details', r.label], ['Engagement details', r.value]])]);
+    ['Engagement ID', p.engagementId], ['Scope', p.scope, p.reportFormats?.scope], ['Executive summary', p.executiveSummary, p.reportFormats?.executiveSummary], ['Rating method', p.ratingMethod?.text, p.reportFormats?.ratingMethod],
+    ...(p.customSections ?? []).flatMap((c) => [['Custom sections', c.title], ['Custom sections', c.text, c.format]]),
+    ...p.engagement.rows.flatMap((r) => [['Engagement details', r.label], ['Engagement details', r.value, r.source === 'custom' ? r.format : 'plain']])]);
   tokenWarning(warnings, 'Sections & scoring', 'layout', [['Finding ID prefix', p.findingPrefix],
     ...Object.values(p.labels ?? {}).map((v) => ['Labels', v]),
     ...[...p.sections.report, ...p.sections.finding].map((x) => ['Section names', x.label])]);
@@ -101,9 +101,9 @@ export function checklist(doc) {
     const ownTitle = (id) => (p.findingCustomSections ?? []).find((c) => c.id === id)?.title ?? 'own section';
     const own = Object.entries(f.sectionText ?? {});
     tokenWarning(warnings, where, f.id, [['Title', f.title], ['Vulnerability type', f.vulnerabilityType], ...(f.affectedAssets || []).map((a) => [label('assets'), a]),
-      ...['description', 'impact', 'threat', 'recommendation'].map((k) => [label(k), f[k]]), ...detailsText.map((t) => [label('details'), t]),
+      ...['description', 'impact', 'threat', 'recommendation'].map((k) => [label(k), f[k], f.formats?.[k]]), ...(f.details || []).filter((b) => b.type === 'text').map((b) => [label('details'), b.text, b.format]),
       ...refs.map((r) => ['captions', images.get(r.imageId)?.caption]), ...references.flatMap((r) => [[label('references'), r.title], [label('references'), r.url]]),
-      ...own.map(([id, v]) => [ownTitle(id), v.text])]);
+      ...own.map(([id, v]) => [ownTitle(id), v.text, v.format])]);
     const fmt = (k) => f.formats?.[k] ?? 'plain';
     scan(where, f.id, [f.title, f.vulnerabilityType ?? '', ...(f.affectedAssets || []), [f.description, fmt('description')],
       ...(f.details || []).filter((b) => b.type === 'text').map((b) => [b.text, b.format]), [f.impact, fmt('impact')], [f.threat, fmt('threat')], [f.recommendation, fmt('recommendation')],

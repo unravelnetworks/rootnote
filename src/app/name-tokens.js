@@ -58,6 +58,21 @@ export function tokensIn(text) {
   return n;
 }
 
+/** Counts in formatted text, for the checklist: tokens that fill would replace (outside inline
+ * code) and tokens that only appear once rendered ({cl**ient**} prints {client}), whichever is
+ * more; a token inside inline code is left as typed on purpose and is not counted. */
+export function richTokensIn(text) {
+  if (typeof text !== 'string') return { client: 0, application: 0 };
+  const code = codeRanges(text);
+  const source = { client: 0, application: 0 };
+  for (const m of text.matchAll(TOKEN)) if (!inside(code, m.index)) source[m[1]]++;
+  const parts = [];
+  const walk = (list) => list.forEach((n) => { if (n.type === 'text') parts.push(n.text); else if (n.type === 'code' || n.type === 'br') parts.push('\n'); else walk(n.children); });
+  for (const b of parseRich(text).blocks) { if (b.type === 'list') b.items.forEach((it) => { walk(it); parts.push('\n'); }); else { walk(b.inlines); parts.push('\n'); } }
+  const shown = tokensIn(parts.join(''));
+  return { client: Math.max(source.client, shown.client), application: Math.max(source.application, shown.application) };
+}
+
 /** One pass: each token with a non-empty value becomes that value, exactly as typed (a value is
  * never scanned again, so "{application}" or "$&" in a value stays literal). */
 export const fillText = (text, values) => text.replace(TOKEN, (m, name) => (values[name] ? values[name] : m));
