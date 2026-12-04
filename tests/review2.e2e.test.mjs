@@ -17,6 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const FAKE_FS = `(() => {
   const file = (name, data) => ({ kind: 'file', name, data,
+    async isSameEntry(o) { return o === this; },
     async getFile() { return new File([this.data], this.name, { lastModified: 1761000000000 }); },
     async queryPermission() { return 'granted'; },
     async requestPermission() { return 'granted'; },

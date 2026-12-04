@@ -833,6 +833,29 @@ async function openParsed(data, rawBytes, { appVersion, decodeImage, onProgress,
   return { ok: true, project, migratedFrom: from, overBudgetBytes: Math.max(0, savedSize(project) - LIMITS.fileBytes), cleanedImages };
 }
 
+/**
+ * A repaired copy of a project file whose only failures are counters behind the highest id
+ * (`issues` from a failed openProjectFile with `onlyCounters`). Raises only those counters to
+ * the highest id + 1; ids, references and every other value stay as they are. The result must
+ * be opened (and so fully checked) again. It cannot restore numbers that deleted findings or
+ * screenshots used.
+ */
+export function repairCountersText(raw, issues) {
+  const full = issues.find((i) => i.highest + 1 > i.max);
+  if (full) return { ok: false, error: `no free ${full.field === 'nextFindingNumber' ? 'finding' : 'screenshot'} number is left (the highest id is ${full.highest})` };
+  let data;
+  try { data = JSON.parse(raw); } catch { return { ok: false, error: 'the file is not valid JSON' }; }
+  const changes = [];
+  for (const i of issues) {
+    const now = data?.project?.[i.field];
+    if (now !== i.value || now > i.highest) return { ok: false, error: 'the file is not the one that was checked' };
+    data.project[i.field] = i.highest + 1;
+    changes.push({ field: i.field, from: now, to: i.highest + 1 });
+  }
+  const text = JSON.stringify(data);
+  return { ok: true, text, bytes: new TextEncoder().encode(text).length, changes };
+}
+
 function parseProjectFile(raw, rawBytes) {
   // Before parsing, the largest cap of any version; after, the cap of the file's own version,
   // so an older file never becomes valid just because it could convert to a larger format.
@@ -866,6 +889,9 @@ async function validateProjectData(data, { decodeImage, skipImageData = false, o
   // checks added none, which the capped list cannot tell once it is full.
   let failures = 0;
   const err = (path, msg) => { failures++; if (errors.length < 100) errors.push(`${path}: ${msg}`); };
+  // Counters behind the highest id, kept apart from the messages so the app can offer to repair
+  // them (only when they are the sole failures).
+  const counterIssues = [];
   const checkKeys = (obj, allowed, path) => {
     for (const k of Object.keys(obj)) if (!allowed.includes(k)) err(path, `unknown field "${k}"`);
   };
@@ -1076,14 +1102,20 @@ async function validateProjectData(data, { decodeImage, skipImageData = false, o
   }
 
   if (isObject(p)) {
-    if (Number.isInteger(p.nextFindingNumber) && p.nextFindingNumber <= maxFinding) err('project.nextFindingNumber', 'must be greater than the highest finding id');
-    if (Number.isInteger(p.nextImageNumber) && p.nextImageNumber <= maxImage) err('project.nextImageNumber', 'must be greater than the highest image id');
+    const behind = (field, value, highest, what, max) => {
+      if (!Number.isInteger(value) || value > highest) return;
+      err(`project.${field}`, `is ${value}, but the highest ${what} id is ${highest}. It must be ${highest + 1} or higher`);
+      counterIssues.push({ field, value, highest, max });
+    };
+    behind('nextFindingNumber', p.nextFindingNumber, maxFinding, 'finding', 999);
+    behind('nextImageNumber', p.nextImageNumber, maxImage, 'image', 9999);
   }
 
   const bad = findXmlInvalid(data);
   if (bad) err(bad, 'contains characters that cannot be written to Word (control characters or broken Unicode)');
 
-  return failures ? { ok: false, errors } : { ok: true, project: data };
+  if (!failures) return { ok: true, project: data };
+  return counterIssues.length ? { ok: false, errors, counterIssues, onlyCounters: failures === counterIssues.length } : { ok: false, errors };
 }
 
 // v3 rule 16: at most 100 blocks, unique ids, summed text within the old details bound.

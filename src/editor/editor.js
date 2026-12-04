@@ -5,7 +5,7 @@
 // captured earlier: it re-reads the current project when it commits, and `generation`
 // (bumped by New/Open) and `revision` (bumped by every edit) detect changes meanwhile.
 import {
-  createEmptyProject, openProjectFile, openProjectData, decodeImageInBrowser, sanitizeText, sanitizeLine, savedSize,
+  createEmptyProject, openProjectFile, openProjectData, repairCountersText, decodeImageInBrowser, sanitizeText, sanitizeLine, savedSize,
   findingId, imageId, resolveFindingPrefix, defaultFormats, screenshotRefs, textBlock, imageBlock, newBlockId, detailsTextLength,
   LIMITS, megabytes, SEVERITIES, SCORING_MODES, LABEL_KEYS_V6, projectFromSettings, SETTINGS_KEPT, SETTINGS_DROPPED,
   CUSTOM_LIMITS, customKey, newCustomSectionId, cweErrors, capUnits,
@@ -20,7 +20,7 @@ import { editImage } from './redact.js';
 import { scanHandle, scanFileList, projectSummary, planBatch, folderNameProblem } from './engagements.js';
 import { findingsCsv } from '../app/csv.js';
 import { checklist } from './checklist.js';
-import { canPickSaveLocation, pickSaveFile, writeToHandle, saveErrorText } from './save.js';
+import { canPickSaveLocation, pickSaveFile, writeToHandle, saveErrorText, sha256Hex, FileChangedError } from './save.js';
 import { parseCvss, cvssVersion, cvssLabel, cvssExportProblem, cvssSuggestions, switchedCvssLabel, reportCvssVersion, formatFindingStatus, formatEngagementStatus } from '../scoring/index.js';
 import { createReportPlan, resolveEngagementValue } from '../export-docx/plan.js';
 import { findingText } from '../app/finding-text.js';
@@ -130,6 +130,11 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
   // last saved to (Save writes there again); folderHint opens the next dialog in the
   // folder used last.
   let projectHandle = null;
+  // The bytes of the project file this project was opened from or last saved to, through
+  // projectHandle: { handle, digest, size }. Save checks the file still holds them before
+  // writing, so a change made by another program is never silently replaced.
+  let disk = null;
+  let conflictBusy = false; // a file-changed question (or its copy or reload) is still open
   // Engagement folders (Engagements\Customer\Engagement\). The
   // chosen folder, in memory only, and the engagement the open project came from: with a
   // writable folder, Save and the exports go there.
@@ -324,6 +329,8 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     libraryLinks.clear(); // finding ids restart in another project
     generation++;
     projectHandle = null;
+    disk = null;
+    hideDiskNote();
     engagement = null;
     recovery = original;
     view = 'details';
@@ -1564,6 +1571,32 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     h('button', { type: 'button', 'data-testid': 'undo', onclick: () => runUndo() }, 'Undo'),
     h('button', { type: 'button', class: 'secondary', 'data-testid': 'undo-dismiss', onclick: () => { const back = undoOffer?.back; endUndo(); focusIn(back); } }, 'Dismiss'));
   root.append(undoBar);
+
+  // Coming back to the tab: a quick look at the project file's size and date. Only a hint (it
+  // cannot see a change that keeps both); Save always checks the bytes themselves.
+  const diskText = h('span', { 'data-testid': 'disk-text' });
+  const diskNote = h('div', { class: 'disk-note', role: 'status', 'aria-live': 'polite', 'data-testid': 'disk-note', hidden: true },
+    diskText,
+    h('button', { type: 'button', 'data-testid': 'disk-reload', onclick: () => { const d = disk; hideDiskNote(); if (d) reloadFromDisk(d.handle); } }, 'Reload from disk'),
+    h('button', { type: 'button', class: 'secondary', 'data-testid': 'disk-dismiss', onclick: () => hideDiskNote() }, 'Keep editing'));
+  status.after(diskNote); // under the status line, pinned below the header
+  let diskSeen = null; // the size and date already shown, so the same change is not announced again
+  function hideDiskNote() { diskNote.hidden = true; diskText.textContent = ''; }
+  async function peekDisk() {
+    const d = disk;
+    if (!d || saving || opening || document.visibilityState !== 'visible') return;
+    let f;
+    try { f = await d.handle.getFile(); } catch { return; }
+    if (disk !== d || saving) return;
+    if (f.size === d.size && (d.lastModified === null || f.lastModified === d.lastModified)) return;
+    const key = `${f.size}:${f.lastModified}`;
+    if (diskSeen === key) return;
+    diskSeen = key;
+    diskText.textContent = `"${d.handle.name}" may have changed on disk since you opened or last saved it.`;
+    diskNote.hidden = false;
+  }
+  window.addEventListener('focus', () => { peekDisk(); });
+  document.addEventListener('visibilitychange', () => { peekDisk(); });
   const undoAvailable = () => !recovery;
   /** Before a removal: whether Undo will be offered, decided now (a removal can end the
    * recovery state). Where Undo is not available and the removal loses something,
@@ -2880,12 +2913,25 @@ ${e.title}`.toLowerCase().includes(q));
     const state = engagementRoot;
     opening = true;
     try {
-      const ok = await openFile(await file.open());
-      if (!ok) return;
-      const writable = state?.write && file.handle && eng.dir;
-      if (writable) projectHandle = file.handle;
+      const canWrite = !!(state?.write && file.handle && eng.dir);
+      // The project as confirmed above: an edit made while the file is read is asked about.
+      const since = { gen: generation, rev: revision };
+      const out = await openFile(await file.open(), { fingerprint: canWrite, since });
+      if (!out || out.gen !== generation) return;
+      if (out.copy) {
+        // A repaired copy is never bound to the original file; openFile has said so.
+        render();
+        return;
+      }
+      // Saving back into the folder needs the exact bytes that were read, to notice later changes.
+      const writable = canWrite && !!out.digest;
+      if (writable) {
+        projectHandle = file.handle;
+        disk = { handle: file.handle, digest: out.digest, size: out.size, lastModified: out.lastModified };
+        diskSeen = null;
+      }
       engagement = { customer: customer.name, name: eng.name, dir: writable ? eng.dir : null, root: state?.root ?? null };
-      say(`Opened "${file.name}" from ${customer.name} › ${eng.name}. ${writable ? 'Save and the exports write into that folder.' : 'This browser saves by download; the folder is not changed.'}`, 'info', { fade: true });
+      say(`Opened "${file.name}" from ${customer.name} › ${eng.name}. ${writable ? 'Save and the exports write into that folder.' : canWrite ? 'Rootnote could not fingerprint the file, so Save will ask where to write instead of replacing it.' : 'This browser saves by download; the folder is not changed.'}`, 'info', { fade: true });
       render();
     } catch {
       say(`"${file.name}" could not be read. Your current work is unchanged.`, 'error');
@@ -3129,7 +3175,40 @@ ${e.title}`.toLowerCase().includes(q));
    * engagement folder). Returns 'saved', 'saved-edited' (written, but the project changed
    * meanwhile), 'other-project', 'download', 'download-edited', 'cancelled', 'busy',
    * 'too-big' or 'failed'. */
-  async function saveProject({ saveAs = false, download = false, target = null } = {}) {
+  /** Saves the project (see saveProjectOnce); when the file on disk changed, asks what to do. */
+  async function saveProject(options = {}) {
+    if (conflictBusy) { say('Answer the question about the changed project file first.', 'error'); return 'busy'; }
+    const result = await saveProjectOnce(options);
+    return typeof result === 'object' ? resolveConflict(result) : result;
+  }
+
+  /** Whether two file handles name the same file: 'same', 'different', or 'unknown' when the
+   * browser cannot tell. Unknown is never treated as different where a file could be lost. */
+  const entryRelation = async (a, b) => {
+    if (a === b) return 'same';
+    try {
+      if (typeof a?.isSameEntry !== 'function') return 'unknown';
+      return (await a.isSameEntry(b)) ? 'same' : 'different';
+    } catch { return 'unknown'; }
+  };
+
+  /** Before writing over the project file: does it still hold the bytes it was opened with or
+   * last saved with? Throws FileChangedError if not, or if it cannot be read to tell. */
+  async function checkDisk(handle, base) {
+    try { await checkDiskBytes(handle, base); } catch (err) { if (err instanceof FileChangedError) err.handle = handle; throw err; }
+  }
+  async function checkDiskBytes(handle, base) {
+    say(`Checking "${handle.name}" on disk before saving…`);
+    let f;
+    try { f = await handle.getFile(); } catch (err) { throw new FileChangedError('unreadable', err); }
+    if (f.size !== base.size || f.size > LIMITS.fileBytes) throw new FileChangedError('changed');
+    if (!base.digest) throw new FileChangedError('unreadable');
+    let now;
+    try { now = await sha256Hex(f); } catch (err) { throw new FileChangedError('unreadable', err); }
+    if (now !== base.digest) throw new FileChangedError('changed');
+  }
+
+  async function saveProjectOnce({ saveAs = false, download = false, target = null } = {}) {
     if (saving) { say('The project is still being saved.', 'error'); return 'busy'; }
     // Take the file synchronously at the moment of the click, so it holds exactly the state
     // the user saved, and remember which edit that was. The bytes are built afterwards in
@@ -3181,8 +3260,28 @@ ${e.title}`.toLowerCase().includes(q));
         handle = await pickSaveFile({ suggestedName: name, description: 'Rootnote project', mime: 'application/json', extension: '.json', id: 'fieldnote-project', startIn: folderHint });
         if (!handle) { say('Save cancelled. Nothing was written.'); return 'cancelled'; }
       }
+      // The file this project came from or was last saved to, under any handle (Save as and an
+      // engagement folder can reach it too), is checked before it is written over.
+      let base = null;
+      if (disk) {
+        const relation = await entryRelation(handle, disk.handle);
+        if (relation === 'unknown') { const e = new FileChangedError('identity'); e.handle = handle; throw e; }
+        if (relation === 'same') base = disk;
+      }
       const blob = await build();
-      await writeToHandle(handle, blob, { onAsk: () => say(`Your browser is asking whether this page may edit "${handle.name}". Answer its prompt at the top of the window to finish saving.`) });
+      let written = null;
+      try { written = await sha256Hex(blob); } catch { /* not checkable later; the next Save asks for a copy */ }
+      await writeToHandle(handle, blob, {
+        onAsk: () => say(`Your browser is asking whether this page may edit "${handle.name}". Answer its prompt at the top of the window to finish saving.`),
+        beforeWrite: base ? () => checkDisk(handle, base) : undefined,
+      });
+      // These bytes are now the file: the next Save checks against them, even if the project
+      // was edited meanwhile. The date is only for the hint when returning to the tab.
+      if (gen === generation) {
+        let lastModified = null;
+        try { lastModified = (await handle.getFile()).lastModified; } catch { /* the hint compares the size only */ }
+        if (gen === generation) { disk = { handle, digest: written, size: blob.size, lastModified }; diskSeen = null; hideDiskNote(); }
+      }
       folderHint = handle;
       if (gen !== generation) {
         say(`"${handle.name}" was saved with the project as it was when you clicked Save; a different project is open now.`);
@@ -3199,10 +3298,103 @@ ${e.title}`.toLowerCase().includes(q));
       say(`Saved "${handle.name}", but you changed the project while it was being saved. Those changes are not in the file yet; save again.`);
       return 'saved-edited';
     } catch (err) {
+      if (err instanceof FileChangedError) return { conflict: err, handle: err.handle, gen };
       say(`The project was not saved: ${engagementErrorText(err)}. Your work is still open${dirty ? ' with unsaved changes' : ''}.${toDownload ? '' : ' You can use Download instead.'}`, 'error');
       return 'failed';
     } finally {
       saving = false;
+    }
+  }
+
+  /** The project file changed on disk (or could not be read, or the destination could not be
+   * identified) before a Save: nothing was written. Cancel, save a separate copy, or open the
+   * file as it is on disk. Never merged. One such question at a time (conflictBusy). */
+  async function resolveConflict({ conflict, handle, gen }) {
+    if (gen !== generation) return 'other-project';
+    const name = handle?.name ?? 'the project file';
+    const changed = conflict.kind === 'changed';
+    const text = changed
+      ? `"${name}" changed on disk after you opened or last saved it. Saving now would replace those changes, so nothing was written.`
+      : conflict.kind === 'identity'
+        ? `The browser could not tell whether "${name}" is the project file you opened, so nothing was written (it could replace changes made to that file).`
+        : `"${name}" could not be read to check it before saving (it may have been moved, deleted or locked), so nothing was written.`;
+    say(text, 'error');
+    conflictBusy = true;
+    try {
+      const rev = revision;
+      const pick = await choiceDialog(h('div', {},
+        h('p', {}, text),
+        h('p', { class: 'hint' }, `Your work is still open${dirty ? ' with its unsaved changes' : ''}. Rootnote checks the file just before writing; a program writing to it at that same moment can still be missed.`)),
+      [{ value: 'copy', label: 'Save a copy…' }, ...(changed ? [{ value: 'reload', label: 'Reload from disk' }] : [])]);
+      if (gen !== generation) return 'other-project';
+      if (pick === 'copy') return await saveCopy(disk?.handle ?? handle, { gen, rev });
+      if (pick === 'reload') return await reloadFromDisk(handle, { busy: true });
+      say(`Not saved. "${name}" on disk was left as it is. Your work is still open${dirty ? ' with unsaved changes' : ''}.`);
+      return 'cancelled';
+    } finally {
+      conflictBusy = false;
+    }
+  }
+
+  /** Saves the open project to another file, never the one that changed on disk. `gen` and `rev`
+   * are the project the question was about: a project replaced or edited meanwhile is not saved. */
+  async function saveCopy(original, { gen, rev }) {
+    let handle;
+    try {
+      // Straight from the button click: the save dialog needs that click.
+      handle = await pickSaveFile({ suggestedName: `${fileStem()} (copy).rootnote.json`, description: 'Rootnote project', mime: 'application/json', extension: '.json', id: 'fieldnote-project', startIn: folderHint });
+    } catch (err) {
+      say(`The copy was not saved: ${engagementErrorText(err)}. Your work is still open.`, 'error');
+      return 'failed';
+    }
+    if (!handle) { say('Save cancelled. Nothing was written.'); return 'cancelled'; }
+    const relation = await entryRelation(handle, original);
+    if (gen !== generation) { say('The copy was not saved: a different project was opened meanwhile.', 'error'); return 'other-project'; }
+    if (rev !== revision) { say('The copy was not saved: the project changed while you were choosing where. Nothing was written; save again.', 'error'); return 'cancelled'; }
+    if (relation !== 'different') {
+      say(relation === 'same'
+        ? `That is "${original.name}", the file that changed on disk. Nothing was written; choose another name or folder to save a copy.`
+        : `The browser could not tell whether that is "${original.name}", the file that changed on disk. Nothing was written; choose another name or folder.`, 'error');
+      return 'cancelled';
+    }
+    const result = await saveProjectOnce({ target: handle });
+    if (typeof result === 'object') {
+      say(`The copy was not saved: ${result.conflict.message}. Nothing was written.`, 'error');
+      return 'failed';
+    }
+    return result;
+  }
+
+  /** Opens the project file as it is now on disk, after asking to discard unsaved changes. */
+  async function reloadFromDisk(handle, { busy = false } = {}) {
+    if (opening || saving || (conflictBusy && !busy)) { say('Another file is still being opened or saved.', 'error'); return 'busy'; }
+    let gen = generation;
+    let rev = revision;
+    if (dirty) {
+      if (!await confirmDialog(`Discard your unsaved changes and open "${handle.name}" as it is on disk?`, 'Discard changes')) return 'cancelled';
+      if (gen !== generation || rev !== revision || opening || saving) { say(`"${handle.name}" was not reloaded: the project changed while you were deciding. Your current work is unchanged.`, 'error'); return 'cancelled'; }
+      // The answer covers the project as it was when asked: it may be discarded now.
+      rev = revision;
+    }
+    const eng = engagement;
+    opening = true;
+    try {
+      let file;
+      try { file = await handle.getFile(); } catch (err) { say(`"${handle.name}" could not be read: ${engagementErrorText(err)}. Your current work is unchanged.`, 'error'); return 'failed'; }
+      if (gen !== generation) { say(`"${handle.name}" was not reloaded: a different project was opened meanwhile. Your current work is unchanged.`, 'error'); return 'other-project'; }
+      // An edit made while the file was read is asked about by openFile (it starts from gen/rev).
+      const out = await openFile(file, { fingerprint: true, since: { gen, rev } });
+      if (!out) return 'failed';
+      if (!out.copy && out.digest && out.gen === generation) {
+        projectHandle = handle;
+        disk = { handle, digest: out.digest, size: out.size, lastModified: out.lastModified };
+        diskSeen = null;
+        engagement = eng;
+      }
+      render();
+      return 'reloaded';
+    } finally {
+      opening = false;
     }
   }
 
@@ -3269,10 +3461,17 @@ Third-party software notices
 
   const cleanedNote = (n) => (n ? ` Hidden data (such as camera, location or notes) was removed from ${n === 1 ? '1 screenshot' : `${n} screenshots`}; save to keep the cleaned copy.` : '');
 
-  async function openFile(file) {
-    const gen = generation;
-    const rev = revision;
+  /** Opens a project file. Resolves undefined if nothing was opened, else { copy, digest, size,
+   * lastModified }: `copy` when the file was repaired (never to be written back to), `digest`
+   * the SHA-256 of the exact bytes read (with `fingerprint`), for the file-changed check. */
+  async function openFile(file, { fingerprint = false, since = null } = {}) {
+    // `since`: the project as the caller last confirmed it (before reading the file), so an
+    // edit or another open made while the file was read is noticed here too.
+    const gen = since?.gen ?? generation;
+    const rev = since?.rev ?? revision;
     if (file.size > LIMITS.fileBytes) { say(`"${file.name}" is over the ${CAP} project limit. Your current work is unchanged.`, 'error'); return; }
+    // The very bytes read now, not a later look at the file: the next Save compares against them.
+    const digestOf = fingerprint ? sha256Hex(file).catch(() => null) : null;
     say(`Checking "${file.name}"…`);
     // The browser decodes the text without holding the page. It replaces invalid UTF-8 with
     // U+FFFD, so a text holding U+FFFD is decoded again strictly: invalid UTF-8 is refused,
@@ -3297,7 +3496,24 @@ Third-party software notices
       say(`Checking "${file.name}": screenshot ${n} of ${total}…`);
     };
     const proofs = new Map();
-    const result = await openProjectFile(raw, file.size, { appVersion, decodeImage: decodeImageInBrowser, onProgress, proofs });
+    let result = await openProjectFile(raw, file.size, { appVersion, decodeImage: decodeImageInBrowser, onProgress, proofs });
+    // Only the finding or screenshot counters are behind the highest id: offer a repaired copy.
+    let repaired = null;
+    if (!result.ok && result.onlyCounters) {
+      const fix = repairCountersText(raw, result.counterIssues);
+      if (!fix.ok) { say(`Could not open "${file.name}": ${result.errors.join(' · ')}. It cannot be repaired: ${fix.error}. Your current work is unchanged.`, 'error'); return; }
+      const what = fix.changes.map((c) => `${c.field === 'nextFindingNumber' ? 'next finding number' : 'next screenshot number'} ${c.from} → ${c.to}`).join(', ');
+      const ok = await choiceDialog(h('div', {},
+        h('p', {}, `"${file.name}" has counters behind its own ids, so it cannot be opened as it is: ${result.errors.join(' · ')}.`),
+        h('p', {}, `Rootnote can raise them (${what}) and open the project as an unsaved copy. The file itself is not changed.`),
+        h('p', { class: 'hint' }, 'This does not bring back numbers that findings or screenshots deleted outside Rootnote used.')),
+      [{ value: 'repair', label: 'Repair and open a copy' }]);
+      if (ok !== 'repair') { say(`"${file.name}" was not opened. Your current work is unchanged.`); return; }
+      if (gen !== generation) { say(`"${file.name}" was not opened because a new project was started meanwhile.`); return; }
+      raw = fix.text;
+      result = await openProjectFile(raw, fix.bytes, { appVersion, decodeImage: decodeImageInBrowser, onProgress, proofs });
+      repaired = fix.changes;
+    }
     if (result.ok && result.project.findings.length > maxFindings) {
       say(`"${file.name}" has ${result.project.findings.length} findings; this ${edition ? edition.toLowerCase() + ' ' : ''}build opens projects with up to ${maxFindings}. Your current work is unchanged.`, 'error');
       return;
@@ -3308,6 +3524,9 @@ Third-party software notices
       say(`Could not open "${file.name}": ${shown}${more}. Your current work is unchanged.`, 'error');
       return;
     }
+    // The fingerprint is awaited before the last checks below, so no wait separates the final
+    // check of the open project from replacing it.
+    const digest = digestOf && !repaired ? await digestOf : null;
     // A New started while the file was checked wins; an edit made meanwhile is confirmed.
     if (gen !== generation) {
       say(`"${file.name}" was not opened because a new project was started meanwhile.`);
@@ -3339,8 +3558,14 @@ Third-party software notices
     if (result.overBudgetBytes > 0) say(`Opened "${file.name}" (${counts}) and converted it from an older version. It is over the ${CAP} limit, so it cannot be saved as it is. Remove a screenshot you no longer need, or split the engagement into two reports. When it does save, it is written as project format 8, which Rootnote 0.2.x and earlier cannot open.${cleaned}`, 'error');
     else if (result.migratedFrom) say(`Opened "${file.name}" (${counts}). Converted from an older version, so it now allows up to ${LIMITS.findings} findings and ${LIMITS.evidence} screenshots. Saving writes project format 8, which Rootnote 0.2.x and earlier cannot open. Keep your original file if you still need it.${cleaned}`);
     else say(`Opened "${file.name}" (${counts}).${cleaned}`, 'info', { fade: !cleaned });
+    if (repaired) {
+      markDirty();
+      fileInfo = null;
+      renderFileState();
+      say(`Opened a repaired copy of "${file.name}" (${counts}): ${repaired.map((c) => `${c.field} ${c.from} → ${c.to}`).join(', ')}. It is not saved yet, and Save will not write over the original file; choose where to save it.`, 'error');
+    }
     render();
-    return true;
+    return { copy: !!repaired, digest, size: file.size, lastModified: file.lastModified, gen: generation };
   }
 
   // ---- opt-in recovery draft (src/editor/draft.js) ----
