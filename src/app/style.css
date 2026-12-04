@@ -162,6 +162,9 @@ input.mono { font: 13px/1.4 Consolas, "Cascadia Mono", monospace; }
 .pv-code { font: 12px/var(--pv-code-line) Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--pv-code); border: 1px solid var(--pv-code-border); padding: 4px 8px; margin: 0 0 9px; }
 .pv-bullet { padding-left: 16px; text-indent: -12px; }
 .pv-body h3.pv-sub, .pv-body h2.pv-sub { font-size: 14px; margin: 10px 0 6px; color: var(--pv-ink, inherit); }
+/* v10: a finding's part boxes sit under their section, slightly indented. */
+.finding .part-box { margin-left: 14px; padding-left: 12px; border-left: 2px solid var(--line); }
+.part-title { font-weight: 500; }
 .pv-body h3.pv-part { font-size: 14px; margin: 12px 0 6px; color: var(--pv-ink, inherit); }
 .pv-body h4.pv-sub { font-size: 13.5px; margin: 8px 0 4px; color: var(--pv-ink, inherit); }
 .pv-list { margin: 0 0 9px; padding-left: 22px; }

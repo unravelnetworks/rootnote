@@ -25,7 +25,7 @@ for (const [engine, port] of [['chrome', 9597], ['firefox', 9697]]) test(`own fi
     await b.navigate(pathToFileURL(dist).href);
     assert.ok(await b.waitFor("document.getElementById('app').dataset.ready === '1'"));
     await b.evaluate("document.querySelector('[data-testid=start-new]').click()");
-    assert.ok(await b.waitFor(`${snap}.schemaVersion === 9 && ${snap}.findings.length === 0`));
+    assert.ok(await b.waitFor(`${snap}.schemaVersion === 10 && ${snap}.findings.length === 0`));
     // Two findings to write in.
     for (let i = 0; i < 2; i++) {
       await b.evaluate("document.querySelector('[data-testid=add-finding]').click()");
@@ -133,7 +133,7 @@ for (const [engine, port] of [['chrome', 9597], ['firefox', 9697]]) test(`own fi
       const f = (await b.evaluate(snap)).findings[1];
       assert.equal(Object.values(f.sectionText).reduce((n, v) => n + v.text.length, 0), 120000, 'exactly the limit is accepted');
       await b.evaluate(type(`[data-testid="custom-section-${ids[6]}"]`, 'y'));
-      assert.ok(await b.waitFor("/own sections can hold 120,000 characters together/.test(document.querySelector('.status').textContent)", 10000));
+      assert.ok(await b.waitFor("/own sections and their parts can hold 120,000 characters together/.test(document.querySelector('.status').textContent)", 10000));
       assert.equal(await b.evaluate(`document.querySelector('[data-testid="custom-section-${ids[6]}"]').value`), '');
       assert.equal((await b.evaluate(snap)).findings[1].sectionText[ids[6]], undefined);
       // Shrinking is always possible.

@@ -49,6 +49,24 @@ export function choiceDialog(message, choices) {
   });
 }
 
+/** A question with one list to choose from (options: [{ value, label }]); resolves the chosen
+ * value, or null when cancelled. */
+export function selectDialog(message, label, options, confirmLabel, testid) {
+  return new Promise((resolve) => {
+    const select = h('select', { 'data-testid': `${testid}-select` }, ...options.map((o) => h('option', { value: o.value }, o.label)));
+    const dialog = h('dialog', { class: 'confirm', 'aria-label': label },
+      typeof message === 'string' ? h('p', {}, message) : message,
+      h('label', { class: 'field' }, h('span', {}, label), select),
+      h('div', { class: 'row end' },
+        h('button', { type: 'button', class: 'secondary', onclick: () => dialog.close('') }, 'Cancel'),
+        h('button', { type: 'button', 'data-testid': `${testid}-confirm`, onclick: () => dialog.close('ok') }, confirmLabel)));
+    dialog.addEventListener('close', () => { const v = dialog.returnValue === 'ok' ? select.value : null; dialog.remove(); resolve(v); });
+    document.body.append(dialog);
+    dialog.showModal();
+    select.focus();
+  });
+}
+
 export function textDialog(title, text) {
   const dialog = h('dialog', { class: 'text', 'aria-label': title },
     h('div', { class: 'row' }, h('h2', {}, title), h('span', { class: 'spacer' }),
