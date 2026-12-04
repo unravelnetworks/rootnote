@@ -1170,7 +1170,8 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const t = p.sectionTemplates[key];
     const hadTemplate = !!t?.parts && Object.hasOwn(t.parts, c.id), template = hadTemplate ? structuredClone(t.parts[c.id]) : null;
     list.splice(k, 1);
-    for (const f of doc.findings) { if (f.partText?.[key]) { delete f.partText[key][c.id]; if (!Object.keys(f.partText[key]).length) delete f.partText[key]; } }
+    // A finding's map for this section goes only when it held nothing but this part.
+    for (const [fid] of texts) { const f = findingById(fid); delete f.partText[key][c.id]; if (!Object.keys(f.partText[key]).length) delete f.partText[key]; }
     if (hadTemplate) delete t.parts[c.id];
     markDirty();
     after();
@@ -1227,7 +1228,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
   function partsCard() {
     const keys = partKeys();
     const box = h('div', { 'data-testid': 'parts-card' });
-    const redraw = () => box.replaceChildren(...keys.map((key) => {
+    let redraw = () => box.replaceChildren(...keys.map((key) => {
       const list = partsOf(key);
       const t = doc.project.sectionTemplates[key];
       const has = !!(t?.opening?.text || Object.values(t?.parts ?? {}).some((x) => x.text));
@@ -1247,9 +1248,11 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
           full ? h('span', { class: 'hint' }, `Limit of ${LIMITS.partsPerSection} parts per section and ${LIMITS.parts} in the report.`) : null),
         h('h3', { class: 'starter-head' }, 'Starter text'),
         h('p', { class: 'hint' }, 'New blank findings start with this text. Findings from the library are not changed, and editing it later never changes existing findings. It can name a client: New from settings does not copy it.'),
-        valueBox(list.length ? 'Opening text' : partSectionName(key), () => doc.project.sectionTemplates[key]?.opening ?? { text: '', format: 'plain' }, (next) => putTemplate(key, null, next), `starter-${key}`),
-        ...list.map((c) => valueBox(c.title, () => doc.project.sectionTemplates[key]?.parts?.[c.id] ?? { text: '', format: 'plain' }, (next) => putTemplate(key, c.id, next), `starter-${c.id}`)));
+        valueBox(list.length ? 'Opening text' : partSectionName(key), () => doc.project.sectionTemplates[key]?.opening ?? { text: '', format: 'plain' }, (next) => putTemplate(key, null, next), `starter-${key}`, fitAll),
+        ...list.map((c) => valueBox(c.title, () => doc.project.sectionTemplates[key]?.parts?.[c.id] ?? { text: '', format: 'plain' }, (next) => putTemplate(key, c.id, next), `starter-${c.id}`, fitAll)));
     }));
+    const redrawCard = redraw;
+    redraw = () => { redrawCard(); fitAll(); };
     redraw();
     return card('Parts and starter text', h('div', { class: 'field' },
       h('p', { class: 'hint' }, 'Split a section into parts, such as Impact into Demonstrated impact and Potential impact. Every finding gets one box per part; an empty part is not printed. Any text the section already has stays above its parts.'),
@@ -1671,13 +1674,16 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const before = { sectionText: structuredClone(f.sectionText), partText: structuredClone(f.partText),
       text: Object.fromEntries(PART_SECTIONS.map((k) => [k, f[k]])), formats: { ...f.formats } };
     const restore = (x) => { f.sectionText = structuredClone(x.sectionText); f.partText = structuredClone(x.partText); for (const k of PART_SECTIONS) f[k] = x.text[k]; f.formats = { ...x.formats }; };
-    let n = 0;
-    const tooBig = () => partKeys().some((k) => sectionUse(f, k) > LIMITS.text)
-      || partKeys().filter((k) => k.startsWith('fsec-')).reduce((m, k) => m + sectionUse(f, k), 0) > LIMITS.sectionTextPerFinding;
-    const ok = change(() => { n = applyStarterText(f); if (tooBig()) { restore(before); n = -1; } }, () => restore(before));
-    if (n === -1) { say('Not filled: the starter text would not fit in this finding\'s sections.', 'error'); return; }
-    if (!ok) return;
+    // Tried on a copy first: with nothing to fill, or too much, the finding is not touched.
+    const trial = structuredClone(f);
+    const n = applyStarterText(trial);
     if (!n) { say('No empty box here has starter text.', 'info', { fade: true }); return; }
+    if (partKeys().some((k) => sectionUse(trial, k) > LIMITS.text)
+      || partKeys().filter((k) => k.startsWith('fsec-')).reduce((m, k) => m + sectionUse(trial, k), 0) > LIMITS.sectionTextPerFinding) {
+      say('Not filled: the starter text would not fit in this finding\'s sections.', 'error');
+      return;
+    }
+    if (!change(() => applyStarterText(f), () => restore(before))) return;
     const after = { sectionText: structuredClone(f.sectionText), partText: structuredClone(f.partText),
       text: Object.fromEntries(PART_SECTIONS.map((k) => [k, f[k]])), formats: { ...f.formats } };
     renderMain();

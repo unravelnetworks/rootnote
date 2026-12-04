@@ -111,6 +111,7 @@ test('in recovery, clearing a pending score asks first and offers no Undo', { sk
   p.findings[0].cvss = V31;
   p.schemaVersion = 6;
   delete p.project.findingCustomSections; delete p.project.reportFormats; for (const f of p.findings) delete f.sectionText; // v9 fields
+  delete p.project.sectionParts; delete p.project.sectionTemplates; for (const f of p.findings) delete f.partText; // v10 fields
   delete p.project.scoring.cvssVersion;
   const need = TEST_FILE_BYTES - 1 - Buffer.byteLength(JSON.stringify(p));
   if (need < 0) p.findings[0].description = p.findings[0].description.slice(-need); else p.project.executiveSummary = 'x'.repeat(need);

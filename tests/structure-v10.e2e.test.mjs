@@ -161,6 +161,23 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
       assert.ok(!JSON.stringify(blocks).includes('ACME'));
     });
 
+    await t.test('Fill with nothing to fill changes nothing and keeps the previous Undo (Codex 239)', async () => {
+      // Finding 3 has its starter text already; removing its block (now with text) offers Undo.
+      await b.evaluate(openFinding(2));
+      assert.ok(await b.waitFor("!!document.querySelector('[data-section=details] [data-testid=block-menu]')", 10000));
+      await b.evaluate(type('[data-section=details] [data-block] textarea', 'a step'));
+      await b.evaluate("(() => { const m = document.querySelector('[data-section=details] [data-testid=block-menu]'); m.open = true; m.querySelector('.danger-item').click(); })()");
+      assert.ok(await b.waitFor(`(${snap}.findings[2].details || []).length === 0`, 10000));
+      assert.ok(await b.waitFor("!document.querySelector('[data-testid=undo-bar]').hidden", 10000));
+      const before = JSON.stringify(await s());
+      await b.evaluate(menu('fill-starter'));
+      assert.ok(await b.waitFor("/No empty box here has starter text/.test(document.body.textContent)", 10000));
+      assert.equal(JSON.stringify(await s()), before, 'nothing changed');
+      assert.equal(await b.evaluate("document.querySelector('[data-testid=undo-bar]').hidden"), false, 'the earlier Undo is still offered');
+      await b.evaluate("document.querySelector('[data-testid=undo]').click()");
+      assert.ok(await b.waitFor(`(${snap}.findings[2].details || []).length === 1`, 10000));
+    });
+
     await t.test('Move to section: into an empty part takes the block format; mixed formats are refused; Undo puts the block back', async () => {
       await b.evaluate(openFinding(0));
       assert.ok(await b.waitFor("!!document.querySelector('[data-section=details] [data-testid=block-menu]')", 10000));
