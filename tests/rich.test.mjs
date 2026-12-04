@@ -120,11 +120,7 @@ test('empty: only blank headings, items or spaces render nothing; other blocks s
 test('random sources: exported Markdown always parses back to the same content', () => {
   let seed = 12345;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
-  const alphabet = ['*', '**', '***', '_', '__', '`', '``', '```', String.fromCharCode(92), ' ', 'a', 'b', '-', '#', '1.', '
-', '
-
-', '
-', '### ', '- ', '* ', '2. ', '[', '<', '.', '!', 'x y', '  ', '	'];
+  const alphabet = ['*', '**', '***', '_', '__', '`', '``', '```', String.fromCharCode(92), ' ', 'a', 'b', '-', '#', '1.', '\n', '\n\n', '\r\n', '### ', '- ', '* ', '2. ', '[', '<', '.', '!', 'x y', '  ', '\t'];
   for (let k = 0; k < 20000; k++) {
     let src = '';
     for (let j = rnd(24); j >= 0; j--) src += alphabet[rnd(alphabet.length)];
