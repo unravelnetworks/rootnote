@@ -1,7 +1,7 @@
 // Shared content and intended geometry for DOCX and approximate browser preview.
 // Pure ESM: no DOM, canvas, docx, I/O, or application-state mutations.
 import { resolveFindingPrefix, REPORT_SECTIONS, FINDING_SECTIONS, REPORT_SECTIONS_V4, REPORT_SECTIONS_V5, FINDING_SECTIONS_V4, SCORING_MODES, LIMITS, limitsForVersion, savedSize, screenshotRefs, detailsTextLength, validateReferences,
-  CUSTOM_LIMITS, CUSTOM_SECTION_ID, customKey, customTitleErrors, cweErrors, vulnerabilityTypeErrors, findingSectionKey, REPORT_FORMAT_KEYS } from '../app/project.js';
+  CUSTOM_LIMITS, CUSTOM_SECTION_ID, customKey, customTitleErrors, cweErrors, vulnerabilityTypeErrors, findingSectionKey, REPORT_FORMAT_KEYS , PART_SECTIONS, PART_ID, partTitleErrors } from '../app/project.js';
 import { parseCvss, cvssLabel, reportCvssVersion, ratingCounts, formatFindingStatus, formatEngagementStatus, findingStatusCounts } from '../scoring/index.js';
 import { reportDesign, ratingBadge, cvssBadge } from './design.js';
 import { parseRich, richIsEmpty } from '../app/rich.js';
@@ -143,6 +143,21 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
     }
     if(!p.reportFormats||REPORT_FORMAT_KEYS.some(k=>!['plain','rich'].includes(p.reportFormats[k])))throw new Error('Invalid report formats.');
   }
+  // v10: parts of sections, one layout for every finding (section key -> [{id, title}]).
+  const partsOf=new Map();
+  if(project.schemaVersion>=10){
+    const eligible=new Set([...PART_SECTIONS,...fsec.keys()]);
+    if(!p.sectionParts||typeof p.sectionParts!=='object'||Array.isArray(p.sectionParts))throw new Error('Invalid parts.');
+    for(const [key,list] of Object.entries(p.sectionParts)){
+      if(!eligible.has(key)||!Array.isArray(list)||list.length>LIMITS.partsPerSection)throw new Error('Invalid parts.');
+      const seen=new Set();
+      for(const c of list){
+        if(!PART_ID.test(c?.id??'')||seen.has(c.id)||partTitleErrors(c.title).length)throw new Error('Invalid part.');
+        seen.add(c.id);
+      }
+      partsOf.set(key,list);
+    }
+  }
   if(v6){
     if(!Array.isArray(p.customSections)||p.customSections.length>CUSTOM_LIMITS.sections)throw new Error('Invalid custom sections.');
     for(const c of p.customSections){
@@ -168,6 +183,17 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
     if (!/^F-(?!000)[0-9]{3}$/.test(f.id) || ids.has(f.id)) throw new Error('Invalid or duplicate finding id.');
     ids.add(f.id);
     if(v6&&(cweErrors(f.cwe).length||vulnerabilityTypeErrors(f.vulnerabilityType).length))throw new Error('Invalid finding classification.');
+    if(project.schemaVersion>=10){
+      if(!f.partText||typeof f.partText!=='object'||Array.isArray(f.partText))throw new Error('Invalid part text.');
+      for(const [key,map] of Object.entries(f.partText)){
+        const list=partsOf.get(key);
+        if(!list||!map||typeof map!=='object')throw new Error('Invalid part text.');
+        for(const [id,v] of Object.entries(map)){
+          if(!list.some(c=>c.id===id)||typeof v?.text!=='string'||v.text.length>LIMITS.text||!formats.includes(v.format))throw new Error('Invalid part text.');
+          txt(v.text);
+        }
+      }
+    }
     if(v9){
       if(!f.sectionText||typeof f.sectionText!=='object')throw new Error('Invalid finding section text.');
       for(const [id,v] of Object.entries(f.sectionText)){
@@ -239,17 +265,26 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
         const images = findingRefs.filter(r => r.where === 'evidence').map(r => partsFor(imageMap.get(r.imageId), ++figure, geometry, labels));
         return images.length ? [{ key: s.key, label: s.label, kind: 'evidence', images }] : [];
       }
+      // v10: the section's non-empty parts in layout order, each a sub-heading and its text. A
+      // section with parts prints its own text (if any) first; with nothing at all it is left out.
+      const partItems = (partsOf.get(s.key) ?? []).flatMap((c) => {
+        const v = finding.partText?.[s.key]?.[c.id];
+        const text = txt(v?.text ?? ''), format = v?.format ?? 'plain';
+        return blank(text, format) ? [] : [withRich({ partId: c.id, title: txt(c.title), text, format })];
+      });
       // A finding custom section (v9): this finding's text, in its own format; empty prints nothing.
       if (fsec.has(s.key)) {
         const own = finding.sectionText?.[fsec.get(s.key).id];
         const value = txt(own?.text ?? ''), format = own?.format ?? 'plain';
-        return blank(value, format) ? [] : [withRich({ key: s.key, label: s.label, kind: 'text', text: value, format, custom: true,
-          keepTogether: shortSection(value, format, geometry.contentWidth, design) })];
+        if (blank(value, format) && !partItems.length) return [];
+        return [withRich({ key: s.key, label: s.label, kind: 'text', text: value, format, custom: true, hasText: !blank(value, format), parts: partItems,
+          keepTogether: !partItems.length && shortSection(value, format, geometry.contentWidth, design) })];
       }
       const value = s.key === 'assets' ? (finding.affectedAssets ?? []).map(txt).join('\n') : txt(finding[s.key] ?? '');
       const format=s.key === 'assets' ? 'plain' : finding.formats[s.key];
-      return blank(value, format) ? [] : [withRich({ key: s.key, label: s.label, kind: 'text', text: value,
-        format, literal:s.key === 'assets',keepTogether:shortSection(value,format,geometry.contentWidth,design,s.key==='assets') })];
+      if (blank(value, format) && !partItems.length) return [];
+      return [withRich({ key: s.key, label: s.label, kind: 'text', text: value, hasText: !blank(value, format), parts: partItems,
+        format, literal:s.key === 'assets',keepTogether:!partItems.length&&shortSection(value,format,geometry.contentWidth,design,s.key==='assets') })];
     });
     const displayId=getDisplayFindingId(project,index), scores=scoring(finding,mode,labels,cvssVersionUsed,authoredCvss);
     const keyFacts=[{key:'id',label:labels.idColumn,value:displayId,badge:null,detail:null},...scores.map(s=>({...s,detail:s.vector??null}))];

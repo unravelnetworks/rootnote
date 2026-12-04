@@ -110,6 +110,8 @@ test('the validator refuses broken parts, starter text and part text, each with 
     [(d) => { d.project.sectionParts.impact[0].id = '1bad'; }, /impact\[0\]\.id: must be a letter/],
     [(d) => { d.project.sectionParts.impact[0].id = 'constructor'; }, /constructor is a reserved name/],
     [(d) => { d.project.sectionParts.impact[0].title = ''; }, /impact\[0\]\.title/],
+    [(d) => { d.project.sectionParts.impact[0].title = 'Demo	nstrated'; }, /impact\[0\]\.title: must not contain control characters/],
+    [(d) => { d.project.sectionParts.impact[0].title = 'Demo\u007f'; }, /impact\[0\]\.title: must not contain control characters/],
     [(d) => { d.project.sectionParts.impact[0].extra = 1; }, /impact\[0\]: unknown field "extra"/],
     [(d) => { d.project.sectionParts.description = P('description', 9); }, /sectionParts\.description: must be a list of at most 8/],
     [(d) => {

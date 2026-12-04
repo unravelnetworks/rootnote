@@ -79,6 +79,9 @@ export const REPORT_FORMAT_KEYS = Object.freeze(['executiveSummary', 'scope', 'r
 export const PART_SECTIONS = Object.freeze(['description', 'impact', 'threat', 'recommendation']);
 /** v10: a part id, the same grammar as custom section ids. */
 export const PART_ID = CUSTOM_SECTION_ID;
+/** v10: the problems of a part title: the custom title rules, and no control characters at all
+ * (tab and delete included). */
+export const partTitleErrors = (t) => [...customTitleErrors(t), ...(typeof t === 'string' && /[\u0000-\u001f\u007f]/.test(t) ? ['must not contain control characters'] : [])];
 /** A new part id: "P" and 23 hex digits of a random UUID; never from its title. */
 export const newPartId = () => `P${crypto.randomUUID().replace(/-/g, '').slice(0, 23)}`;
 /** The finding-layout key of a finding custom section (v9). */
@@ -1308,7 +1311,7 @@ function validateParts(p, err, defs, findingSectionIds) {
       else if (RESERVED_KEYS.has(c.id)) err(`${at}.id`, `${c.id} is a reserved name`);
       else if (defs.get(key).has(c.id)) err(`${at}.id`, `duplicate ${c.id}`);
       else defs.get(key).add(c.id);
-      const titleErrors = customTitleErrors(c.title);
+      const titleErrors = partTitleErrors(c.title);
       for (const m of titleErrors) err(`${at}.title`, m);
       if (!titleErrors.length) {
         const t = c.title.toLowerCase();
