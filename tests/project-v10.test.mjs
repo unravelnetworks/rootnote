@@ -202,3 +202,13 @@ test('the v10 schema adds parts, part text and starter text; the v9 schema is un
   assert.match(s.$comment, /\(29\) Starter text/);
   assert.equal(createHash('sha256').update(raw9).digest('hex').slice(0, 16), '8acf5c84c1079b3f', 'v9 schema unchanged');
 });
+
+test('part text needs a parts list for its section (Codex 237): an empty map for a section without parts is refused', async () => {
+  const d = parts();
+  d.findings[1].partText = { description: {} };
+  assert.match((await errorsOf(d)).join('\n'), /partText\.description: is not a section with parts/);
+  // Starter text may still name a section that has no parts.
+  const t = parts();
+  t.project.sectionTemplates.description = { opening: v('x') };
+  assert.deepEqual(await errorsOf(t), []);
+});

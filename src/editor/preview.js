@@ -104,7 +104,7 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
     body.append(block);
     if (body.scrollHeight > body.clientHeight + 1 && body.childElementCount > 1) {
       const moving = [block];
-      while (moving[0].previousElementSibling && /^H[1-3]$/.test(moving[0].previousElementSibling.tagName) &&
+      while (moving[0].previousElementSibling && /^H[1-4]$/.test(moving[0].previousElementSibling.tagName) &&
         body.childElementCount > moving.length + 1) moving.unshift(moving[0].previousElementSibling);
       moving.forEach((b) => b.remove());
       body = newPage('body');

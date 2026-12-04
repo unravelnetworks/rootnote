@@ -135,3 +135,14 @@ test('Check & export scans part text, hidden too, labelled Section › Part', as
   assert.ok(w.some((t) => /Unfilled \{client\} in Hidden one › Secret part/.test(t)), w.join('\n'));
   assert.ok(w.some((t) => /unfilled \[\[…\]\] prompt/.test(t)), w.join('\n'));
 });
+
+test('Check & export checks part titles where they print (Codex 237)', async () => {
+  const { checklist } = await import('../../src/editor/checklist.js');
+  const d = project();
+  d.project.sectionParts.impact[1].title = 'Impact for [[client name]]';
+  const w = checklist(d).filter((x) => x.go === 'F-001').map((x) => x.text);
+  assert.ok(w.some((t) => /unfilled \[\[…\]\] prompt/.test(t)), w.join('\n'));
+  // Finding 2 has no text in that part, so its title does not print there.
+  const w2 = checklist(d).filter((x) => x.go === 'F-002').map((x) => x.text);
+  assert.ok(!w2.some((t) => /unfilled \[\[…\]\] prompt/.test(t)), w2.join('\n'));
+});

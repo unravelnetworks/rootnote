@@ -1279,26 +1279,29 @@ function validatePartText(f, path, err, defs) {
       textValue(parts[id], `${at}.${id}`, err, LIMITS_V10.text);
     }
   }
-  let own = 0;
   for (const key of defs.keys()) {
     const used = sectionUse(f, key);
     if (used > LIMITS_V10.text) err(path, `${key} and its parts total ${used} characters; the limit is ${LIMITS_V10.text}`);
-    if (key.startsWith('fsec-')) own += used;
   }
+  // Every own section's text (with or without parts) plus the part text of own sections.
+  const len = (v) => (isObject(v) && typeof v.text === 'string' ? v.text.length : 0);
+  const own = Object.values(isObject(f.sectionText) ? f.sectionText : {}).reduce((n, v) => n + len(v), 0)
+    + Object.entries(map).filter(([key]) => key.startsWith('fsec-') && isObject(map[key])).reduce((n, [, m]) => n + Object.values(m).reduce((t, v) => t + len(v), 0), 0);
   if (own > LIMITS_V10.sectionTextPerFinding) err(path, `own sections and their parts total ${own} characters; the limit is ${LIMITS_V10.sectionTextPerFinding}`);
 }
 
 /** v10 settings: part definitions and starter text. Fills defs with every section key that can
  * have parts (eligible), mapped to the ids of its parts. */
 function validateParts(p, err, defs, findingSectionIds) {
-  const eligible = [...PART_SECTIONS, ...[...findingSectionIds].map(findingSectionKey)];
-  for (const key of eligible) defs.set(key, new Set());
+  // defs holds only sections that have a parts list; starter text may name any eligible section.
+  const eligible = new Set([...PART_SECTIONS, ...[...findingSectionIds].map(findingSectionKey)]);
   const parts = p.sectionParts;
   let total = 0;
   if (!isObject(parts) || Array.isArray(parts)) err('project.sectionParts', 'must be an object');
   else for (const key of Object.keys(parts)) {
     const path = `project.sectionParts.${key}`;
-    if (RESERVED_KEYS.has(key) || !defs.has(key)) { err(path, 'is not a section that can have parts'); continue; }
+    if (RESERVED_KEYS.has(key) || !eligible.has(key)) { err(path, 'is not a section that can have parts'); continue; }
+    defs.set(key, new Set());
     const list = parts[key];
     if (!Array.isArray(list) || list.length > LIMITS_V10.partsPerSection) { err(path, `must be a list of at most ${LIMITS_V10.partsPerSection}`); continue; }
     total += list.length;
@@ -1326,7 +1329,7 @@ function validateParts(p, err, defs, findingSectionIds) {
   if (!isObject(templates) || Array.isArray(templates)) return err('project.sectionTemplates', 'must be an object');
   for (const key of Object.keys(templates)) {
     const path = `project.sectionTemplates.${key}`;
-    if (RESERVED_KEYS.has(key) || !defs.has(key)) { err(path, 'is not a section that can have starter text'); continue; }
+    if (RESERVED_KEYS.has(key) || !eligible.has(key)) { err(path, 'is not a section that can have starter text'); continue; }
     const t = templates[key];
     if (!isObject(t) || Array.isArray(t)) { err(path, 'must be an object'); continue; }
     for (const k of Object.keys(t)) if (k !== 'opening' && k !== 'parts') err(path, `unknown field "${k}"`);
@@ -1335,7 +1338,7 @@ function validateParts(p, err, defs, findingSectionIds) {
     if (t.parts !== undefined) {
       if (!isObject(t.parts) || Array.isArray(t.parts)) err(`${path}.parts`, 'must be an object');
       else for (const id of Object.keys(t.parts)) {
-        if (RESERVED_KEYS.has(id) || !defs.get(key).has(id)) { err(`${path}.parts.${id}`, "is not one of the section's parts"); continue; }
+        if (RESERVED_KEYS.has(id) || !defs.get(key)?.has(id)) { err(`${path}.parts.${id}`, "is not one of the section's parts"); continue; }
         if (textValue(t.parts[id], `${path}.parts.${id}`, err, LIMITS_V10.templateValue)) section += t.parts[id].text.length;
       }
     }
