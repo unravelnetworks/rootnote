@@ -16,7 +16,7 @@ Open source means you can read, build and check the code. Rootnote has not had a
 
 ## What it does
 
-- Findings with severity or CVSS Base scores (CVSS 3.1 or 4.0, one version per report), CWE, affected assets, references, your own report and finding sections, and optional formatted text (bold, lists, small headings).
+- Findings with severity or CVSS Base scores (CVSS 3.1 or 4.0, one version per report), CWE, affected assets, references, your own report and finding sections, parts of sections with starter text, and optional formatted text (bold, lists, small headings).
 - Paste screenshots into a finding, or move them to another finding later; black out, crop and annotate them in the app.
 - Word output with real styles, numbered figure captions and a findings summary that links to each finding.
 - A built-in sample report (fictional client, synthetic evidence), starter findings, and your own finding library with previewed filling of `{client}` and `{application}` placeholders.

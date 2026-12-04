@@ -12,6 +12,8 @@ The rules worth knowing, in one place.
 | References per finding | 20 |
 | Your own report sections | 10 |
 | Your own finding sections | 12; in each finding, up to 20,000 characters per section and 120,000 together |
+| Parts of sections | 8 per section, 40 per report; a section's own text and its parts share its 20,000 characters |
+| Starter text | 20,000 characters per section (opening text and parts together), 120,000 in all |
 | Finding library | 500 entries, text only |
 
 These are sizes we have tested, not a paid tier. Everything in Rootnote is free. If you reach one, Rootnote says so and keeps your work as it was. Rootnote checks the project size before saving and refuses changes that would exceed this version's limits.

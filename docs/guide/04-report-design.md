@@ -34,7 +34,7 @@ Lower on the same page is the list of report sections.
 - Use the arrows (2), or drag, to change the order.
 - Type in a section's box to rename it.
 
-A second list does the same for the sections inside each finding. You can add up to 12 sections of your own to every finding, such as *Result* or *Root cause*, in the card just above that list (see [Write the text](../findings/#your-own-sections)). For the report itself, add up to 10 sections such as *Methodology* in **Details & cover**.
+A second list does the same for the sections inside each finding. You can add up to 12 sections of your own to every finding, such as *Result* or *Root cause*, in the card just above that list (see [Write the text](../findings/#your-own-sections)). Under that list, **Parts and starter text** splits a section into parts and sets the text new findings start with (see [Parts of a section](../findings/#parts-of-a-section)). For the report itself, add up to 10 sections such as *Methodology* in **Details & cover**.
 
 ## In Word
 
