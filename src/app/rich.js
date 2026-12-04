@@ -224,10 +224,11 @@ function inlinesMd(list) {
 /** Escapes what would start a block at the beginning of a line. */
 const lineStarts = (md) => md.split('\n').map((l) => l.replace(/^(\s*)([-+])(?= |$)/, '$1\\$2').replace(/^(\s*\d{1,3})\.(?= |$)/, '$1\\.')).join('\n');
 
-/** Markdown in Rootnote's subset: parsing it again gives the same content. */
-export function richToMarkdown(tree) {
+/** Markdown in Rootnote's subset: parsing it again gives the same content. Inside a larger
+ * document a sub-heading can take another level (`headingLevel`, default 3, the subset's own). */
+export function richToMarkdown(tree, { headingLevel = 3 } = {}) {
   return tree.blocks.filter((b) => !blockIsEmpty(b)).map((b) => {
-    if (b.type === 'heading') return '### ' + inlinesMd(b.inlines);
+    if (b.type === 'heading') return '#'.repeat(Math.min(6, Math.max(1, headingLevel))) + ' ' + inlinesMd(b.inlines);
     if (b.type === 'list') return b.items.filter((it) => !itemIsEmpty(it)).map((it, i) => `${b.ordered ? `${i + 1}.` : '-'} ${inlinesMd(it)}`).join('\n');
     return lineStarts(inlinesMd(b.inlines));
   }).join('\n\n');

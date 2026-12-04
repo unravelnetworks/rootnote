@@ -27,6 +27,8 @@ const literalLines = (s) => s.trim().split('\n')
 function engagementRow(r) {
   const label = `- **${escapeMd(r.label)}:**`;
   if (r.format === 'code') return `${label}\n\n${fence(r.value).replace(/(^|\r\n|\n|\r)/g, '$1  ')}\n`;
+  // A rich row is formatted text under its label, indented into the list item.
+  if (r.format === 'rich') return `${label}\n\n${body(r.value, 'rich', true, { headingLevel: 3 }).replace(/(^|\n)(?=.)/g, '$1  ')}\n`;
   return `${label} ${escapeMd(r.value).replace(/\n/g, '  \n  ')}`;
 }
 
@@ -45,7 +47,7 @@ export function reportMarkdown(project) {
     if (s.kind === 'contents') continue;
     if (s.kind === 'summary') content = plan.findings.length ? summaryTable(plan.summary) : '';
     else if (s.kind === 'engagement') content = s.rows.map(engagementRow).join('\n');
-    else content = body(s.text, s.format, true);
+    else content = body(s.text, s.format, true, { headingLevel: 3 });
     if (plan.summary.statusNote && s.kind === 'summary' && content) content += `\n\n*${escapeMd(plan.summary.statusNote)}*`;
     out.push(`## ${escapeMd(s.label)}`);
     if (content.trim()) out.push(content);

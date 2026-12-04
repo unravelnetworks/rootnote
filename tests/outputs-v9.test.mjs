@@ -1,0 +1,80 @@
+// Schema 9 in the text outputs: CSV gets one column per finding custom section (layout order,
+// collision-proof headers, hidden sections empty) and rich text as plain text, neutralised only
+// in the final cell; Markdown and copied findings render rich text from its tree, with
+// sub-headings one level below the section they are in.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createEmptyProject, defaultFormats, findingId, findingSectionKey } from '../src/app/project.js';
+import { findingsCsv } from '../src/app/csv.js';
+import { reportMarkdown } from '../src/app/report-markdown.js';
+import { findingText } from '../src/app/finding-text.js';
+
+const finding = (n, extra = {}) => ({ id: findingId(n), title: `Finding ${n}`, rating: 'High', cvss: null, affectedAssets: [], description: 'D',
+  impact: '', threat: '', recommendation: '', formats: defaultFormats(), details: [], evidence: [], references: [], status: 'open',
+  cwe: '', vulnerabilityType: '', sectionText: {}, ...extra });
+
+function project() {
+  const d = createEmptyProject(new Date('2026-12-04T00:00:00.000Z'));
+  d.project.findingCustomSections = [
+    { id: 'Cres01', title: 'Result' }, { id: 'Cres02', title: 'result' }, { id: 'Cimp03', title: 'Impact' }, { id: 'Chid04', title: 'Hidden' },
+  ];
+  const rows = d.project.sections.finding;
+  rows.push(...d.project.findingCustomSections.map((c) => ({ key: findingSectionKey(c.id), label: c.title, enabled: c.id !== 'Chid04' })));
+  d.project.reportFormats = { executiveSummary: 'rich', scope: 'plain', ratingMethod: 'plain' };
+  d.project.executiveSummary = '### Outcome\nOverall **high** risk.';
+  d.findings = [finding(1, {
+    formats: { ...defaultFormats(), impact: 'rich' }, impact: '=SUM(A1) and **bold**',
+    sectionText: { Cres01: { text: '1. Log in\n2. Read *all*', format: 'rich' }, Cres02: { text: '-dash first', format: 'plain' }, Chid04: { text: 'secret', format: 'plain' } },
+  })];
+  d.project.nextFindingNumber = 2;
+  return d;
+}
+const parseCsv = (text) => {
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 1; i < text.length; i++) { // skip the BOM
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\r') {} else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c;
+  }
+  return rows;
+};
+
+test('CSV: one column per custom section in layout order, headers unique against each other and the built-ins', () => {
+  const [header, row] = parseCsv(findingsCsv(project()));
+  const custom = header.slice(-4);
+  assert.deepEqual(custom, ['Result', 'result (Cres02)', 'Impact (Cimp03)', 'Hidden']);
+  assert.equal(new Set(header.map((h) => h.toLowerCase())).size, header.length);
+  const at = (h) => row[header.indexOf(h)];
+  assert.equal(at('Result'), '1. Log in\n2. Read all', 'rich as plain text');
+  assert.equal(at('result (Cres02)'), "'-dash first", 'neutralised in the final cell');
+  assert.equal(at('Hidden'), '', 'hidden section stays empty');
+  assert.equal(at('Impact'), "'=SUM(A1) and bold", 'built-in rich field as plain text, then neutralised');
+});
+
+test('CSV: a title repeating a generated header still gets a unique one', () => {
+  const d = project();
+  d.project.findingCustomSections.push({ id: 'Cx05', title: 'result (Cres02)' });
+  d.project.sections.finding.push({ key: findingSectionKey('Cx05'), label: 'result (Cres02)', enabled: true });
+  const [header] = parseCsv(findingsCsv(d));
+  assert.equal(new Set(header.map((h) => h.toLowerCase())).size, header.length);
+  assert.equal(header.at(-1), 'result (Cres02) (Cx05)');
+});
+
+test('Markdown: rich report prose and custom sections render from the tree; plain text stays escaped', () => {
+  const md = reportMarkdown(project());
+  assert.match(md, /## Executive summary\n\n### Outcome\n\nOverall \*\*high\*\* risk\./);
+  assert.match(md, /#### Result\n\n##### .*|#### Result\n\n1\. Log in\n2\. Read \*all\*/);
+  assert.match(md, /\-dash first|-dash first/);
+  assert.doesNotMatch(md, /secret/);
+  assert.doesNotMatch(md, /'=SUM/, 'no CSV apostrophe outside the CSV');
+});
+
+test('copied finding: Markdown and plain text, sub-headings below the section', () => {
+  const d = project();
+  d.findings[0].sectionText.Cres01.text = '### Steps\n- one';
+  const md = findingText(d, 0);
+  assert.match(md, /### Result\n\n#### Steps\n\n- one/);
+  const plain = findingText(d, 0, { markdown: false });
+  assert.match(plain, /Result\n------\n\nSteps\n\n- one/);
+  assert.match(plain, /=SUM\(A1\) and bold/);
+});
