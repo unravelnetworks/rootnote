@@ -205,7 +205,16 @@ export async function exportDocxV2(project, options = {}) {
     if (finding.backToSummary) children.push(new Paragraph({style:'Body',alignment:AlignmentType.RIGHT,spacing:{before:100,after:160},children:[link(plan.summary.anchor,plan.labels.backToSummary,{size:18})]}));
     for (const section of finding.sections) {
       children.push(new Paragraph({text:section.label,heading:HeadingLevel.HEADING_2}));
-      if (section.kind === 'text') { children.push(...(section.literal ? literalLines(section.text,section.keepTogether) : textParagraphs(section,HeadingLevel.HEADING_3,section.keepTogether))); continue; }
+      if (section.kind === 'text') {
+        if (section.hasText !== false) children.push(...(section.literal ? literalLines(section.text,section.keepTogether) : textParagraphs(section,HeadingLevel.HEADING_3,section.keepTogether)));
+        // v10: each non-empty part as a sub-heading (Heading 3) and its text; a formatted
+        // sub-heading inside a part is one level lower (Heading 4).
+        for (const part of section.parts ?? []) {
+          children.push(new Paragraph({ heading: HeadingLevel.HEADING_3, keepNext: true, children: runs(part.title) }));
+          children.push(...textParagraphs(part, HeadingLevel.HEADING_4));
+        }
+        continue;
+      }
       if(section.kind==='references'){
         for(const row of section.rows){children.push(literalLine(row.title,'Body',{keepNext:!!row.url}));if(row.url)children.push(literalLine(row.url,'Body',{wordWrap:true,keepLines:true}));}
         continue;
@@ -256,6 +265,8 @@ export async function exportDocxV2(project, options = {}) {
       heading2:{run:{size:24,bold:true,color:accent},paragraph:{keepNext:true,spacing:{before:BASE.heading2BeforePt*20,after:BASE.heading2AfterPt*20}}},
       // A small sub-heading inside a finding section (formatted text): body size, bold, dark, tight.
       heading3:{run:{size:22,bold:true,color:BASE.ink},paragraph:{keepNext:true,spacing:{before:140,after:60}}},
+      // A formatted sub-heading inside a part (v10): one step smaller than a part's title.
+      heading4:{run:{size:21,bold:true,color:BASE.ink},paragraph:{keepNext:true,spacing:{before:120,after:40}}},
       document:{run:{font:BASE.bodyFont,size:22,color:BASE.ink},paragraph:{spacing:{after:140,line:276}}}},
       characterStyles:[{id:'CodeChar',name:'Code Char',run:{font:BASE.codeFont,size:19,color:BASE.ink,shading:{fill:BASE.codeFill}}}],paragraphStyles:[
       {id:'Body',name:'Body',basedOn:'Normal',next:'Body',paragraph:{widowControl:true,spacing:{after:BASE.bodyAfterPt*20,line:BASE.bodyLinePt*20}}},

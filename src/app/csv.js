@@ -45,12 +45,35 @@ export function findingsCsv(doc) {
   // Compared as they appear in the file: after the formula guard and ignoring case.
   const final = (h) => (FORMULA_START.test(String(h)) ? `'${h}` : String(h)).toLowerCase();
   const used = new Set(header.map(final));
-  for (const c of customs) {
-    let name = c.title;
-    for (let n = 1; used.has(final(name)); n++) name = n === 1 ? `${c.title} (${c.id})` : `${c.title} (${c.id}) ${n}`;
+  // A name that repeats an earlier header (any case, after the formula guard) gets `tag`, then a
+  // number, until it is unique.
+  const unique = (title, tag) => {
+    let name = title;
+    for (let n = 1; used.has(final(name)); n++) name = n === 1 ? `${title} (${tag})` : `${title} (${tag}) ${n}`;
     used.add(final(name));
-    header.push(name);
+    return name;
+  };
+  // v10: one column per part, "Section: Part", right after its section's column, in layout order.
+  const partsOf = (key) => (doc.schemaVersion >= 10 ? p.sectionParts?.[key] ?? [] : []);
+  const partColumns = (key, sectionTitle) => partsOf(key).map((c) => ({ key, id: c.id, name: `${sectionTitle}: ${c.title}` }));
+  const after = new Map(['description', 'impact', 'threat', 'recommendation'].map((k) => [k, partColumns(k, label(k))]));
+  // Header positions: the fixed columns, each built-in section followed by its parts.
+  const order = header.map((h, i) => ({ h, i }));
+  const at = { description: 9, impact: 11, threat: 12, recommendation: 13 };
+  const finalHeader = [];
+  for (const { h, i } of order) {
+    finalHeader.push(h);
+    for (const [k, idx] of Object.entries(at)) if (idx === i) for (const c of after.get(k)) finalHeader.push(c.name = unique(c.name, `${k}/${c.id}`));
   }
+  header.length = 0;
+  header.push(...finalHeader);
+  const customColumns = [];
+  for (const c of customs) {
+    header.push(unique(c.title, c.id));
+    customColumns.push({ custom: c });
+    for (const pc of partColumns(c.key, c.title)) { header.push(unique(pc.name, `${c.id}/${pc.id}`)); customColumns.push({ part: pc }); }
+  }
+  const partCell = (f, c) => { const v = f.partText?.[c.key]?.[c.id]; return cell(c.key, v ? asText(v.text, v.format) : ''); };
   const rows = doc.findings.map((f, i) => {
     // The score stays a number; the vector column next to it names its CVSS version.
     const score = f.cvss ? parseCvss(f.cvss).score.toFixed(1) : '';
@@ -58,13 +81,17 @@ export function findingsCsv(doc) {
       : `[Screenshot ${b.imageId}${images.get(b.imageId)?.caption ? `: ${images.get(b.imageId).caption}` : ''}]`)).join('\n\n');
     const evidence = !shown('evidence') ? [] : (f.evidence ?? []).map((id) => `[Screenshot ${id}${images.get(id)?.caption ? `: ${images.get(id).caption}` : ''}]`);
     // In CVSS-only mode the report shows no rating, so neither does this column.
+    const parts = (k) => after.get(k).map((c) => partCell(f, c));
     return [`${prefix}-${i + 1}`, f.title, p.scoring.mode === 'cvss' ? '' : f.rating ?? labels.unscored, score, f.cvss ?? '',
       doc.schemaVersion >= 4 || f.status !== undefined ? formatFindingStatus(f.status ?? null, { notSet: labels.statusNotSet }) : '',
-      f.vulnerabilityType ?? '', f.cwe ?? '', cell('assets', (f.affectedAssets ?? []).join('\n')), cell('description', asText(f.description ?? '', f.formats?.description)),
-      [details, ...evidence].filter(Boolean).join('\n\n'), cell('impact', asText(f.impact ?? '', f.formats?.impact)), cell('threat', asText(f.threat ?? '', f.formats?.threat)),
-      cell('recommendation', asText(f.recommendation ?? '', f.formats?.recommendation)),
+      f.vulnerabilityType ?? '', f.cwe ?? '', cell('assets', (f.affectedAssets ?? []).join('\n')), cell('description', asText(f.description ?? '', f.formats?.description)), ...parts('description'),
+      [details, ...evidence].filter(Boolean).join('\n\n'), cell('impact', asText(f.impact ?? '', f.formats?.impact)), ...parts('impact'),
+      cell('threat', asText(f.threat ?? '', f.formats?.threat)), ...parts('threat'),
+      cell('recommendation', asText(f.recommendation ?? '', f.formats?.recommendation)), ...parts('recommendation'),
       cell('references', (f.references ?? []).map((r) => (r.url ? `${r.title} ${r.url}` : r.title)).join('\n')),
-      ...customs.map((c) => { const v = f.sectionText?.[c.id]; return cell(c.key, v ? asText(v.text, v.format) : ''); })];
+      ...customColumns.map((col) => (col.custom
+        ? (() => { const v = f.sectionText?.[col.custom.id]; return cell(col.custom.key, v ? asText(v.text, v.format) : ''); })()
+        : partCell(f, col.part)))];
   });
   return `\uFEFF${[header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

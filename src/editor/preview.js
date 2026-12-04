@@ -183,7 +183,15 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
       // A short text section (plan keepTogether) moves to the next page as one unit.
       if (s.kind === 'text' && s.keepTogether) { place(h('div', { class: 'pv-keep' }, h('h2', {}, s.label), ...paragraphs(s.text, s.format, s.literal, 'h3', s.rich))); continue; }
       place(h('h2', {}, s.label));
-      if (s.kind === 'text') { for (const p of paragraphs(s.text, s.format, s.literal, 'h3', s.rich)) { p.dataset.section = s.key; place(p); } continue; }
+      if (s.kind === 'text') {
+        if (s.hasText !== false) for (const p of paragraphs(s.text, s.format, s.literal, 'h3', s.rich)) { p.dataset.section = s.key; place(p); }
+        // v10: parts as sub-headings, a formatted sub-heading inside a part one level lower.
+        for (const part of s.parts ?? []) {
+          place(h('h3', { class: 'pv-part', 'data-part': part.partId }, part.title));
+          for (const p of paragraphs(part.text, part.format, false, 'h4', part.rich)) { p.dataset.section = s.key; p.dataset.part = part.partId; place(p); }
+        }
+        continue;
+      }
       if (s.kind === 'references') {
         for (const r of s.rows) place(h('div', { class: 'pv-reference' }, h('p', {}, r.title), r.url ? h('p', { class: 'pv-reference-url' }, r.url) : null));
         continue;
