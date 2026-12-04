@@ -215,7 +215,7 @@ function inlinesMd(list) {
   return list.map((n) => {
     if (n.type === 'text') return escapeText(n.text);
     if (n.type === 'code') return codeMd(n.text);
-    if (n.type === 'br') return '\n';
+    if (n.type === 'br') return '\\\n'; // an explicit hard break: a backslash ending the line
     // The same mark the author used (`*` or `_`), so the delimiters parse back the same way.
     const mark = (n.mark === '_' ? '_' : '*').repeat(n.type === 'bold' ? 2 : 1);
     return mark + inlinesMd(n.children) + mark;

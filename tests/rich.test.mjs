@@ -21,7 +21,7 @@ const rows = [
   [9, '***a *b* c***', para(T('***a *b* c***')), '***a *b* c***', '\\*\\*\\*a \\*b\\* c\\*\\*\\*'],
   [10, '### Steps\n1. Log in\n5. Reset', { blocks: [{ type: 'heading', inlines: [T('Steps')] }, { type: 'list', ordered: true, items: [[T('Log in')], [T('Reset')]] }] }, 'Steps\n\n1. Log in\n2. Reset', '### Steps\n\n1. Log in\n2. Reset'],
   [11, '- a\n  - b', { blocks: [{ type: 'list', ordered: false, items: [[T('a')]] }, { type: 'para', inlines: [T('  - b')] }] }, '- a\n\n  - b', '- a\n\n  \\- b'],
-  [12, 'line one\nline two', para(T('line one'), { type: 'br' }, T('line two')), 'line one\nline two', 'line one\nline two'],
+  [12, 'line one\nline two', para(T('line one'), { type: 'br' }, T('line two')), 'line one\nline two', 'line one\\\nline two'],
   [13, '### ', { blocks: [] }, '', ''],
   [14, '- ', { blocks: [] }, '', ''],
   [15, '[link](http://x)', para(T('[link](http://x)')), '[link](http://x)', '\\[link\\](http://x)'],
@@ -70,6 +70,11 @@ test('escapes: any ASCII punctuation, before block prefixes too; other backslash
 });
 
 test('hard breaks: a trailing backslash is a break and is not shown; an escaped one stays', () => {
+  // Codex 220: a backslash-only line between two lines is two breaks in one paragraph.
+  const src = 'a\n\\\nb';
+  assert.deepEqual(meaning(src), para(T('a'), { type: 'br' }, { type: 'br' }, T('b')));
+  assert.equal(richToMarkdown(parseRich(src)), 'a\\\n\\\nb');
+  assert.deepEqual(meaning(richToMarkdown(parseRich(src))), meaning(src));
   assert.deepEqual(meaning('one\\\ntwo'), para(T('one'), { type: 'br' }, T('two')));
   assert.deepEqual(meaning('one\\\\\ntwo'), para(T('one\\'), { type: 'br' }, T('two')));
   assert.deepEqual(meaning('only\\'), para(T('only\\')));

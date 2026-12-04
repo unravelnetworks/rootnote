@@ -1244,6 +1244,7 @@ function validateSettingsV2(p, { err, line, text, label, bool, object, logos, v,
       if (!isObject(c)) return err(path, 'must be an object');
       for (const k of Object.keys(c)) if (k !== 'id' && k !== 'title') err(path, `unknown field "${k}"`);
       if (typeof c.id !== 'string' || !CUSTOM_SECTION_ID.test(c.id)) err(`${path}.id`, 'must be a letter then up to 23 letters, digits or _');
+      else if (RESERVED_KEYS.has(c.id)) err(`${path}.id`, `${c.id} is a reserved name`);
       else if (customIds.has(c.id) || findingSectionIds.has(c.id)) err(`${path}.id`, `duplicate ${c.id}`);
       else findingSectionIds.add(c.id);
       for (const m of customTitleErrors(c.title)) err(`${path}.title`, m);

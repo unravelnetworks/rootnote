@@ -153,8 +153,35 @@ test('the frozen v9 schema adds the finding sections, section text, report forma
   assert.match(v9.$comment, /v8 to v9: project\.findingCustomSections \[\]/);
   assert.match(v9.$comment, /\(7\) schemaVersion > 9 is refused as 'newer'/);
   const strip = (s) => { const c = structuredClone(s); delete c.$id; delete c.title; delete c.$comment; c.properties.schemaVersion = null; c.$defs.textFormat = null;
+    c.properties.project.properties.sections.properties.finding = null;
     delete c.properties.project.properties.findingCustomSections; delete c.properties.project.properties.reportFormats; delete c.properties.findings.items.properties.sectionText;
     c.properties.project.required = c.properties.project.required.filter((k) => k !== 'findingCustomSections' && k !== 'reportFormats');
     c.properties.findings.items.required = c.properties.findings.items.required.filter((k) => k !== 'sectionText'); return c; };
   assert.deepEqual(strip(v9), strip(v8), 'everything else is the v8 schema');
+  // Parity with the validator: a populated custom layout fits the schema's layout bounds and keys.
+  const fin = v9.properties.project.properties.sections.properties.finding;
+  const d = rich();
+  assert.equal(fin.maxItems, 20);
+  assert.ok(d.project.sections.finding.length > 8 && d.project.sections.finding.length <= fin.maxItems);
+  const builtins = fin.items.properties.key.anyOf[0].enum, keyPattern = new RegExp(fin.items.properties.key.anyOf[1].pattern);
+  for (const row of d.project.sections.finding) assert.ok(builtins.includes(row.key) || keyPattern.test(row.key), row.key);
+  const idPattern = new RegExp(v9.properties.project.properties.findingCustomSections.items.properties.id.pattern);
+  for (const c of d.project.findingCustomSections) assert.match(c.id, idPattern);
+  for (const id of ['constructor', 'prototype', '__proto__']) { assert.doesNotMatch(id, idPattern); assert.doesNotMatch(`fsec-${id}`, keyPattern); }
+});
+
+test('reserved names cannot be finding section ids, so every accepted section can hold text', async () => {
+  for (const id of ['constructor', 'prototype']) {
+    const d = rich();
+    d.project.findingCustomSections.push({ id, title: 'Reserved' });
+    d.project.sections.finding.push({ key: findingSectionKey(id), label: 'Reserved', enabled: true });
+    assert.ok((await errorsOf(d)).includes(`project.findingCustomSections[2].id: ${id} is a reserved name`), id);
+  }
+  // An ordinary accepted id holds text, empty or not.
+  const ok = rich();
+  ok.project.findingCustomSections.push({ id: 'Cthird03', title: 'Third' });
+  ok.project.sections.finding.push({ key: findingSectionKey('Cthird03'), label: 'Third', enabled: true });
+  assert.deepEqual(await errorsOf(ok), []);
+  ok.findings[1].sectionText.Cthird03 = { text: 'Kept', format: 'plain' };
+  assert.deepEqual(await errorsOf(ok), []);
 });
