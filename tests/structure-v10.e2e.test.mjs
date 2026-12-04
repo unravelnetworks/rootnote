@@ -1,4 +1,4 @@
-// Schema 10 in the app: parts of sections (added, renamed, reordered, deleted with the number of
+// Schema 10 in the app: parts of sections (added, renamed, deleted with the number of
 // findings holding text and one Undo), part boxes on the finding page and their per-section
 // limit, starter text in new findings and "Fill empty boxes", "Copy layout from…" (no text
 // copied) and "Move to section…" (format rules and Undo).

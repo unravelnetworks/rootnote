@@ -56,7 +56,7 @@ Before deleting a part that contains text, Rootnote asks and names how many find
 
 ### Starter text
 
-Under **Parts and starter text** you can also give a section and its parts starter text, for example a sentence with `[[prompts]]` to fill in. A new blank finding starts with it. Findings added from the library are not changed, and editing starter text later never changes existing findings. On a finding that already exists, choose **Fill empty boxes from starter text** in its **⋯** menu: only empty boxes are filled, and you can undo it. Starter text can be up to 20,000 characters per section, opening text and parts together, and 120,000 in all. **New from settings** does not copy it, because it can name a client.
+Under **Parts and starter text** you can also give a section and its parts starter text, for example a sentence with `[[prompts]]` to fill in. A new blank finding starts with it. Findings added from the library are not changed, and editing starter text later never changes existing findings. On a finding that already exists, choose **Fill empty boxes from starter text** in its **⋯** menu: only empty boxes are filled, and you can undo it. Plain text containing only spaces and formatted text that renders empty count as empty. Code containing spaces is kept. Starter text can be up to 20,000 characters per section, opening text and parts together, and 120,000 in all. **New from settings** does not copy it, because it can name a client.
 
 ## Put steps and screenshots in order
 
@@ -66,8 +66,8 @@ Under **Parts and starter text** you can also give a section and its parts start
 
 - **Code** blocks keep requests, responses and commands exactly as typed.
 - Each block's **⋯** menu moves it, changes its format, or removes it.
-- **Move to section…** in a text block's **⋯** menu moves its text into a section or part, for example steps you typed here before you had a **Steps to reproduce** section. An empty section or part takes the block's format; otherwise the formats must match. You can undo the move.
-- **Copy layout from…** in a finding's **⋯** menu, on a finding with an empty Additional details, copies another finding's blocks as empty text and code blocks in the same order and format. No text or screenshots are copied.
+- **Move to section…** in a text block's **⋯** menu moves its text into a section or part, for example steps you typed here before you had a **Steps to reproduce** section. An empty section or part takes the block's format; otherwise the formats must match. You can undo the move. This move is unavailable while a converted project is in over-budget recovery.
+- **Copy layout from…** in a finding's **⋯** menu, on a finding with an empty Additional details, copies the other finding's text and code blocks as empty blocks, preserving their order and formats. Screenshot blocks are skipped; no text or screenshots are copied.
 - You can also paste a screenshot (Ctrl+V) or drop image files onto the finding.
 
 The report keeps this order exactly. See [Add and edit screenshots](../screenshots/).
