@@ -205,13 +205,16 @@ export async function exportDocxV2(project, options = {}) {
   if(plan.running.footerLogos.length)footerChildren.push(logosParagraph(plan.running.footerLogos,assets,geom.contentWidth));
   footerChildren.push(new Paragraph({style:'Running',spacing:{before:80,after:0},border:{top:rule()},tabStops:[{type:TabStopType.RIGHT,position:Math.round(geom.contentWidth*15)}],children:[
     new TextRun(plan.running.footerPrefix),new TextRun({children:[new Tab()]}),new TextRun(plan.labels.page+' '),
-    new SimpleField('PAGE','1'),new TextRun(' '+plan.labels.pageOf+' '),new SimpleField('SECTIONPAGES','1'),
+    new SimpleField('PAGE','1'),new TextRun(' '+plan.labels.pageOf+' '),new SimpleField('NUMPAGES','1'),
   ]}));
   const sections = [];
   if (plan.cover.enabled) sections.push({properties:{page,type:SectionType.NEXT_PAGE},
     headers:{default:new Header({children:[new Paragraph('')]})},footers:{default:new Footer({children:[new Paragraph('')]})},children:front(plan,assets,true)});
   const bodyFooter=new Footer({children:footerChildren});
-  sections.push({properties:{page:{...page,pageNumbers:{start:1}},type:SectionType.NEXT_PAGE,titlePage:!plan.cover.enabled},
+  // One numbering for the whole document: the unnumbered cover is page 1, and the total is
+  // NUMPAGES (whole document) rather than SECTIONPAGES. Field values are cached as 1; a reader
+  // that does not recalculate fields still shows the cached value.
+  sections.push({properties:{page,type:SectionType.NEXT_PAGE,titlePage:!plan.cover.enabled},
     headers:plan.cover.enabled?{default:header}:{default:header,first:headerFor(plan.running.firstPageHeaderLogos)},
     footers:plan.cover.enabled?{default:bodyFooter}:{default:bodyFooter,first:bodyFooter},children});
   const doc = new Document({creator:'',lastModifiedBy:'',title:p.title,description:'',

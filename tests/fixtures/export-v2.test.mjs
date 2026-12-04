@@ -19,8 +19,8 @@ for (const paperSize of ['A4','Letter']) test('v2 '+paperSize+' cover, two runni
   assert.equal((xml.match(/SEQ Figure/g)||[]).length,6);
   const drawingIds=all.flatMap(([,x])=>[...x.matchAll(/<wp:docPr\b[^>]*\bid="([0-9]+)"/g)].map(m=>m[1]));
   assert.equal(drawingIds.length,12);assert.equal(new Set(drawingIds).size,drawingIds.length);
-  assert.ok(all.some(([name,x])=>name.includes('footer')&&x.includes('SECTIONPAGES')));
-  assert.ok(xml.includes('w:start="1"'));
+  assert.ok(all.some(([name,x])=>name.includes('footer')&&x.includes('NUMPAGES')));
+  assert.doesNotMatch(xml,/<w:pgNumType\b[^>]*w:start=/,'one page numbering for the whole document');
   for(const [,x]of all)for(const pr of x.match(/<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/g)||[])assert.ok((pr.match(/<w:pStyle\b/g)||[]).length<=1);
   for(const name of Object.keys(z.files).filter(n=>n.endsWith('.rels')))assert.doesNotMatch(await z.file(name).async('string'),/TargetMode="External"/);
   assert.doesNotMatch(await z.file('word/settings.xml').async('string'),/<w:updateFields/);
