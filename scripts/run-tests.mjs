@@ -81,9 +81,10 @@ function takeLock() {
   try { writeFileSync(lockFile, String(process.pid), { flag: 'wx' }); return; } catch (e) { if (e.code !== 'EEXIST') throw e; }
   let pid = 0;
   try { pid = Number(readFileSync(lockFile, 'utf8').trim()); } catch {}
-  fail(pid && alive(pid)
-    ? `another test run is in progress (process ${pid}); wait for it or stop it first`
-    : `tests/out/runner.lock is left from an earlier run (process ${pid || 'unknown'}, not running). If no test process of that run is still running, delete the file and start again.`);
+  if (pid && alive(pid)) fail(`another test run is in progress (process ${pid}); wait for it or stop it first`);
+  fail(pid
+    ? `tests/out/runner.lock is left from an earlier run (process ${pid}, not running). If no test process of that run is still running, delete the file and start again.`
+    : 'tests/out/runner.lock exists but does not name its run, so its owner is unknown. If no test run or test process is running, delete the file and start again.');
 }
 takeLock();
 const runId = `r${process.pid}x${randomBytes(4).toString('hex')}`;
@@ -222,8 +223,9 @@ function release() { try { if (readFileSync(lockFile, 'utf8').trim() === String(
 process.on('SIGINT', () => {
   stopping = true;
   for (const c of children) if (!killTree(c.pid)) stuck.add(c.pid);
-  closeOwned();
-  if (!stuck.size) release(); else console.log(`Test process(es) ${[...stuck].join(', ')} could not be stopped; tests/out/runner.lock is kept.`);
+  const cleanup = closeOwned();
+  if (!stuck.size && !cleanup.failed) release();
+  else console.log(`Some test processes or browsers of this run could not be stopped${stuck.size ? ` (${[...stuck].join(', ')})` : ''}; tests/out/runner.lock is kept until you have stopped them and deleted it.`);
   process.exit(130);
 });
 
