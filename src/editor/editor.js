@@ -1277,7 +1277,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const f = {
       id: findingId(doc.project.nextFindingNumber++), title: '', rating: null, cvss: null, affectedAssets: [],
       description: '', details: [], impact: '', threat: '', recommendation: '', formats: defaultFormats(), evidence: [], status: 'open',
-      cwe: '', vulnerabilityType: '',
+      cwe: '', vulnerabilityType: '', sectionText: {},
     };
     doc.findings.push(f);
     if (!fits()) {

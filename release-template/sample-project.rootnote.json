@@ -1,6 +1,6 @@
 {
   "format": "fieldnote-project",
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "createdAt": "2026-10-28T09:00:00.000Z",
   "savedAt": "2026-10-28T09:00:00.000Z",
   "project": {
@@ -227,6 +227,12 @@
     "classificationDisplay": {
       "keyFacts": true,
       "summaryColumn": true
+    },
+    "findingCustomSections": [],
+    "reportFormats": {
+      "executiveSummary": "plain",
+      "scope": "plain",
+      "ratingMethod": "plain"
     }
   },
   "findings": [
@@ -304,7 +310,8 @@
           "title": "OWASP Forgot Password Cheat Sheet",
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html"
         }
-      ]
+      ],
+      "sectionText": {}
     },
     {
       "id": "F-002",
@@ -374,7 +381,8 @@
           "title": "CWE-639: Authorization Bypass Through User-Controlled Key",
           "url": "https://cwe.mitre.org/data/definitions/639.html"
         }
-      ]
+      ],
+      "sectionText": {}
     },
     {
       "id": "F-003",
@@ -439,7 +447,8 @@
           "title": "CWE-79: Improper Neutralization of Input During Web Page Generation",
           "url": "https://cwe.mitre.org/data/definitions/79.html"
         }
-      ]
+      ],
+      "sectionText": {}
     },
     {
       "id": "F-004",
@@ -487,7 +496,8 @@
           "title": "OWASP API Security Top 10 2023: API3 Broken Object Property Level Authorization",
           "url": "https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/"
         }
-      ]
+      ],
+      "sectionText": {}
     },
     {
       "id": "F-005",
@@ -535,7 +545,8 @@
           "title": "OWASP Authentication Cheat Sheet",
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
         }
-      ]
+      ],
+      "sectionText": {}
     },
     {
       "id": "F-006",
@@ -590,7 +601,8 @@
           "title": "OWASP Transport Layer Security Cheat Sheet",
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
         }
-      ]
+      ],
+      "sectionText": {}
     },
     {
       "id": "F-007",
@@ -644,7 +656,8 @@
           "title": "CWE-209: Generation of Error Message Containing Sensitive Information",
           "url": "https://cwe.mitre.org/data/definitions/209.html"
         }
-      ]
+      ],
+      "sectionText": {}
     },
     {
       "id": "F-008",
@@ -687,7 +700,8 @@
           "title": "OWASP HTTP Security Response Headers Cheat Sheet",
           "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
         }
-      ]
+      ],
+      "sectionText": {}
     }
   ],
   "images": [

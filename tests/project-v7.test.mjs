@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import {
-  createEmptyProject, createEmptyProjectV6, createEmptyProjectV7, migrateV6toV7, migrateV7toV8, openProjectFile, validateProjectFile, validateProjectFileV7, validateProjectFileV6,
+  createEmptyProject, createEmptyProjectV6, createEmptyProjectV7, migrateV6toV7, migrateV7toV8, migrateV8toV9, openProjectFile, validateProjectFile, validateProjectFileV7, validateProjectFileV6,
   projectFromSettings, defaultFormats, SCHEMA_VERSION,
 } from '../src/app/project.js';
 import { createReportPlan } from '../src/export-docx/plan.js';
@@ -24,7 +24,7 @@ const finding = (n, cvss) => ({ id: `F-00${n}`, title: `Finding ${n}`, rating: '
 function mixed(mode = 'severity+cvss') {
   const d = createEmptyProject(NOW);
   d.project.scoring.mode = mode;
-  d.findings = [finding(1, V31), finding(2, V40), finding(3, null)];
+  d.findings = [finding(1, V31), finding(2, V40), finding(3, null)].map((f) => ({ ...f, sectionText: {} }));
   d.project.nextFindingNumber = 4;
   return d;
 }
@@ -42,7 +42,7 @@ test('the frozen v7 schema adds cvssVersion and the CVSS 4.0 Base pattern only',
 
 test('a v7 project: the report uses CVSS 3.1 until changed; the label keeps its default; it opens as v8 unchanged', async () => {
   const d = createEmptyProjectV7(NOW);
-  assert.equal(SCHEMA_VERSION, 8);
+  assert.equal(SCHEMA_VERSION, 9);
   assert.equal(d.schemaVersion, 7);
   assert.equal(d.project.scoring.cvssVersion, '3.1');
   assert.equal(d.project.labels.cvss, 'CVSS 3.1 Base');
@@ -50,7 +50,7 @@ test('a v7 project: the report uses CVSS 3.1 until changed; the label keeps its 
   assert.ok((await validateProjectFileV7(json(d), Buffer.byteLength(json(d)))).ok);
   const r = await openProjectFile(json(d), Buffer.byteLength(json(d)));
   assert.equal(r.migratedFrom, 7);
-  assert.deepEqual(r.project, migrateV7toV8(d));
+  assert.deepEqual(r.project, migrateV8toV9(migrateV7toV8(d)));
 });
 
 test('v6 to v7 adds cvssVersion 3.1 and changes nothing else; labels and vectors are kept', async () => {
@@ -68,7 +68,7 @@ test('v6 to v7 adds cvssVersion 3.1 and changes nothing else; labels and vectors
   const r = await openProjectFile(json(v6), Buffer.byteLength(json(v6)));
   assert.equal(r.ok, true, r.errors?.join('; '));
   assert.equal(r.migratedFrom, 6);
-  assert.deepEqual(r.project, migrateV7toV8(v7));
+  assert.deepEqual(r.project, migrateV8toV9(migrateV7toV8(v7)));
 });
 
 test('older versions stay strictly CVSS 3.1; v7 takes 3.1 and 4.0 side by side', async () => {
@@ -88,7 +88,7 @@ test('the validator refuses a bad cvssVersion, non-canonical or extended 4.0 vec
   await bad((d) => { d.findings[1].cvss = 'CVSS:4.0/AC:L/AV:N/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N'; }, /canonical CVSS 3\.1 or 4\.0/);
   await bad((d) => { d.findings[1].cvss = V40 + '/E:A'; }, /canonical CVSS 3\.1 or 4\.0/);
   await bad((d) => { d.findings[1].cvss = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:S/SA:N'; }, /canonical CVSS 3\.1 or 4\.0/);
-  assert.equal((await openProjectFile(json({ ...mixed(), schemaVersion: 9 }), 10)).newer, true);
+  assert.equal((await openProjectFile(json({ ...mixed(), schemaVersion: 10 }), 10)).newer, true);
 });
 
 test('the label names the report version; only a score in the other version names its own', () => {
@@ -216,11 +216,11 @@ test('a project holding a mismatched 4.0 vector saves and reopens unchanged; onc
   }
 });
 
-test('a library with a 4.0 entry saves and reopens as library format 4', async () => {
+test('a library with a 4.0 entry saves and reopens in the current library format (4 or later)', async () => {
   const { createEmptyLibrary, entryFromFinding, serializeLibrary, openLibraryFile } = await import('../src/app/library.js');
   const lib = { ...createEmptyLibrary(), entries: [entryFromFinding(mixed().findings[1]).entry] };
   const text = serializeLibrary(lib, { appVersion: '0.2.0' });
-  assert.match(text, /"libraryVersion":4/);
+  assert.match(text, /"libraryVersion":5/);
   const back = openLibraryFile(text, Buffer.byteLength(text));
   assert.equal(back.ok, true, back.errors?.join('; '));
   assert.equal(back.library.entries[0].cvss, V40);
