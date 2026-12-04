@@ -211,8 +211,9 @@ export async function exportDocxV2(project, options = {}) {
   if (plan.cover.enabled) sections.push({properties:{page,type:SectionType.NEXT_PAGE},
     headers:{default:new Header({children:[new Paragraph('')]})},footers:{default:new Footer({children:[new Paragraph('')]})},children:front(plan,assets,true)});
   const bodyFooter=new Footer({children:footerChildren});
-  // One numbering for the whole document: the unnumbered cover is page 1, so PAGE and the
-  // NUMPAGES total agree in every reader (SECTIONPAGES is not recomputed by all of them).
+  // One numbering for the whole document: the unnumbered cover is page 1, and the total is
+  // NUMPAGES (whole document) rather than SECTIONPAGES. Field values are cached as 1; a reader
+  // that does not recalculate fields still shows the cached value.
   sections.push({properties:{page,type:SectionType.NEXT_PAGE,titlePage:!plan.cover.enabled},
     headers:plan.cover.enabled?{default:header}:{default:header,first:headerFor(plan.running.firstPageHeaderLogos)},
     footers:plan.cover.enabled?{default:bodyFooter}:{default:bodyFooter,first:bodyFooter},children});

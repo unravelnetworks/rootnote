@@ -45,7 +45,7 @@ for(const mode of ['severity','risk','cvss','severity+cvss','risk+cvss'])test('c
 test('zero findings, all-unscored, custom labels, reorder and hidden fields',()=>{
   const p=sample('risk+cvss');p.project.labels.risk='Business priority <&>';p.project.labels.cvss='Base metric';p.project.labels.unscored='Not assessed';
   let result=ratingCounts(p);
-  assert.deepEqual(result.distributions.map(d=>d.label),['Business priority <&>','Base metric']);
+  assert.deepEqual(result.distributions.map(d=>d.label),['Business priority <&>','Base metric (CVSS 3.1)'],'a custom score label gets the report version beside it (cvssLabel)');
   assert.ok(result.distributions.every(d=>d.rows.at(-1).label==='Not assessed'));
   p.findings.reverse();assert.deepEqual(ratingCounts(p),result);
   p.findings.forEach(f=>{f.rating=null;f.cvss=null;});

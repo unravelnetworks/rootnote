@@ -19,7 +19,7 @@ test('no-cover first emitted report section starts a new page in either paper si
     const paras=xml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)||[];
     const first=paras.find(x=>x.includes('w:name="report_summary"'));
     assert.match(first,/<w:pageBreakBefore\/>/);
-    assert.match(xml,/<w:titlePg/);assert.doesNotMatch(xml,/w:start=/);
+    assert.match(xml,/<w:titlePg/);assert.doesNotMatch(xml,/<w:pgNumType\b[^>]*w:start=/);
     p.project.cover.enabled=true;
     assert.ok(createReportPlan(p,{paperSize}).reportSections.every(s=>s.pageBreakBefore===false));
     const covered=await JSZip.loadAsync(await exportDocx(p,{paperSize}));
@@ -76,7 +76,7 @@ test('visual Word structures retain editable text, tab alignment, shaded code, b
   const footer=await zip.file('word/footer2.xml').async('string'),header=await zip.file('word/header2.xml').async('string');
   for(const text of[footer,header]){assert.match(text,/<w:tab w:val="right"/);assert.match(text,/<w:tab\/>/);assert.match(text,/<w:pBdr>/);}
   assert.match(footer,/NUMPAGES/);assert.match(xml,/SEQ Figure/);
-  assert.doesNotMatch(footer,/SECTIONPAGES/);assert.doesNotMatch(xml,/w:start=/,'no numbering restart: the cover counts as page 1');
+  assert.doesNotMatch(footer,/SECTIONPAGES/);assert.doesNotMatch(xml,/<w:pgNumType\b[^>]*w:start=/,'no numbering restart: the cover counts as page 1');
 });
 
 test('no-cover first-page header avoids duplicate logos without suppressing page-one footer',async()=>{

@@ -24,7 +24,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Unit tests (no browser)
-        run: node --test $(ls tests/*.test.mjs | grep -v '\.e2e\.')
+        run: node --test $(ls tests/*.test.mjs tests/fixtures/*.test.mjs | grep -v '\.e2e\.')
   browsers:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: windows-latest
