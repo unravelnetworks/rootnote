@@ -1,5 +1,5 @@
-# Published Rootnote 0.5.3 (source tag v0.5.3, commit 8a50295), 2026-12-04
-40a994d28bbe662c7a0d35f51a9d4d5b9aca06b3d8544ae02f87330ef445feae /app/
-05ff78003de7cb97b2df38fee7de3e77243ca854c129ed72851b55c48ada7204 /download/rootnote-0.5.3.zip
-a2a0325d003ee85350ff1abee42d351ee233847fe012e74230a7dced88de509c /download/rootnote-0.5.3-sample-report.docx
-a681c317c5c04e5fa589becddc7b967b3ad89ea9984a2fa17fb91605c8e09f65 /download/rootnote-0.5.3-sample-report-cvss40.docx
+# Published Rootnote 0.5.4 (source tag v0.5.4, commit 59313d5), 2026-12-04
+138d456ccd1a3776ca3bfc9a5a25760abaa6cae115089ea95eea83c20cb8052f /app/
+9803dd12dc84a5c99a499365c2b9392b6e4f5cb0e7a2bed4f632be971e6adc21 /download/rootnote-0.5.4.zip
+91a9245bc809bedc62fc7de9fc4e13002835c5853edef8413526031ac29164aa /download/rootnote-0.5.4-sample-report.docx
+bb5320e3410cca46252934db811ff567847efa343d938e5a122e74bfa0c132f7 /download/rootnote-0.5.4-sample-report-cvss40.docx
