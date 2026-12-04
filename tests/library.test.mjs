@@ -210,3 +210,28 @@ test('library v5 keeps rich formats; v1-v4 still refuse them; custom-section tex
   assert.deepEqual(back.sectionText, {});
   assert.equal(back.formats.description, 'rich');
 });
+
+test('names in formatted text: escaped when filled, never in code, offered only in plain source text (217 R3)', async () => {
+  const { fillEntry, countNameTokens, findName, replaceMatches } = await import('../src/app/name-tokens.js');
+  const { parseRich, richToPlain } = await import('../src/app/rich.js');
+  const entry = { id: 'L-' + '0'.repeat(32), name: 'E', title: 'T', rating: null, cvss: null,
+    description: '{client} uses `{client}` and **{client}**', impact: '{client} here', threat: '', recommendation: '',
+    formats: { description: 'rich', impact: 'plain', threat: 'plain', recommendation: 'plain' }, details: [{ type: 'text', text: '- {client}', format: 'rich' }] };
+  assert.equal(countNameTokens(entry).client, 4, 'the token inside inline code is not counted');
+  const filled = fillEntry(entry, { client: 'A*B [lab] `x`', application: '' });
+  assert.equal(filled.description, 'A\\*B \\[lab\\] \\`x\\` uses `{client}` and **A\\*B \\[lab\\] \\`x\\`**');
+  assert.equal(richToPlain(parseRich(filled.description)), 'A*B [lab] `x` uses {client} and A*B [lab] `x`', 'the name stays literal; code untouched');
+  assert.equal(filled.impact, 'A*B [lab] `x` here', 'plain fields as typed');
+  assert.equal(filled.details[0].text, '- A\\*B \\[lab\\] \\`x\\`');
+  // Reverse: offered in plain source text only, never in code or across markup.
+  const rev = { ...entry, description: 'Acme Corp owns **Acme Corp** data, `Acme Corp` and Acme\\ Corp and *Acme* Corp', formats: { ...entry.formats } };
+  const found = findName(rev, 'Acme Corp');
+  const at = found.matches.filter((m) => m.key === 'description').map((m) => rev.description.slice(m.start, m.end));
+  assert.equal(at.length, 2, 'the plain one and the one inside bold; not in code, not across an escape or markup');
+  const out = replaceMatches(rev, found.matches, found.matches.map(() => true));
+  assert.equal(out.description, '{client} owns **{client}** data, `Acme Corp` and Acme\\ Corp and *Acme* Corp');
+  // A match that crosses markup in the source is not offered.
+  const across = { ...entry, description: 'Big Corp *data* here' };
+  assert.equal(findName(across, 'Corp *data').matches.length, 0);
+  assert.equal(findName({ ...across, formats: { ...entry.formats, description: 'plain' } }, 'Corp *data').matches.length, 1, 'plain text is matched as typed');
+});

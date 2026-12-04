@@ -42,11 +42,13 @@ export function findingsCsv(doc) {
   const header = ['ID', 'Title', p.scoring.mode.startsWith('risk') ? labels.risk : labels.severity, `${cvssLabel(labels.cvss, reportCvssVersion(doc))} score`, `${cvssLabel(labels.cvss, reportCvssVersion(doc))} vector`,
     labels.status, labels.vulnerabilityType ?? 'Vulnerability type', labels.cwe ?? 'CWE', label('assets'), label('description'), label('details'),
     label('impact'), label('threat'), label('recommendation'), label('references')];
-  const used = new Set(header.map((h) => String(h).toLowerCase()));
+  // Compared as they appear in the file: after the formula guard and ignoring case.
+  const final = (h) => (FORMULA_START.test(String(h)) ? `'${h}` : String(h)).toLowerCase();
+  const used = new Set(header.map(final));
   for (const c of customs) {
     let name = c.title;
-    for (let n = 1; used.has(name.toLowerCase()); n++) name = n === 1 ? `${c.title} (${c.id})` : `${c.title} (${c.id}) ${n}`;
-    used.add(name.toLowerCase());
+    for (let n = 1; used.has(final(name)); n++) name = n === 1 ? `${c.title} (${c.id})` : `${c.title} (${c.id}) ${n}`;
+    used.add(final(name));
     header.push(name);
   }
   const rows = doc.findings.map((f, i) => {

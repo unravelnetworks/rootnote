@@ -979,12 +979,22 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
   /** Deletes a finding custom section with its text in every finding, after saying how many
    * findings hold text in it. One Undo restores the section, its place and every text. */
   async function removeFindingSection(c, after) {
+    // The question is about this project as it is now: a New, Open or any edit while it is open
+    // ends it, so consent is never applied to another project or to changed text.
+    const gen = generation;
+    const rev = revision;
     const p = doc.project;
+    const changed = () => gen !== generation || rev !== revision || doc.project !== p || !p.findingCustomSections.includes(c);
+    const STALE = `The section "${c.title}" was not deleted: the project changed while the question was open.`;
     const holding = doc.findings.filter((f) => /\S/.test(f.sectionText?.[c.id]?.text ?? '')).length;
     const offer = await confirmRemoval(holding > 0,
       `Delete the section "${c.title}" and its text in ${holding} finding${holding === 1 ? '' : 's'}?`, 'Delete section');
     if (offer === null) return;
-    if (holding > 0 && offer && !await confirmDialog(`Delete the section "${c.title}"? ${holding} finding${holding === 1 ? ' has' : 's have'} text in it. You can undo this right after.`, 'Delete section')) return;
+    if (changed()) { say(STALE, 'error'); return; }
+    if (holding > 0 && offer) {
+      if (!await confirmDialog(`Delete the section "${c.title}"? ${holding} finding${holding === 1 ? ' has' : 's have'} text in it. You can undo this right after.`, 'Delete section')) return;
+      if (changed()) { say(STALE, 'error'); return; }
+    }
     const k = p.findingCustomSections.indexOf(c);
     const list = p.sections.finding;
     const at = list.findIndex((s) => s.key === findingSectionKey(c.id));
@@ -1014,6 +1024,9 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
         for (const f of doc.findings) delete f.sectionText[def.id];
       };
       if (missing.length) return 'findings that held its text were removed since.';
+      const over = texts.find(([fid, v]) => { const f = doc.findings.find((x) => x.id === fid);
+        return Object.values(f.sectionText).reduce((n, x) => n + x.text.length, 0) + v.text.length > LIMITS.sectionTextPerFinding; });
+      if (over) return `a finding's own sections would hold more than ${LIMITS.sectionTextPerFinding.toLocaleString('en')} characters together.`;
       return change(apply, undo) || BUDGET_REASON;
     }, () => renderMain(), null);
   }
@@ -1053,7 +1066,8 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       h('div', { class: 'row sect-head' }, h('span', { class: 'label' }, 'Text'), h('span', { class: 'spacer' }),
         formatSelect(p.reportFormats, key, () => { redraw(); fitAll(); }, { code: false, label: `${sectionConfig('report', key).label} format` })),
       textArea(p, key, { rows, 'aria-label': sectionConfig('report', key).label }),
-      p.reportFormats[key] === 'rich' ? formatHint('rich') : plainHint ? h('span', { class: 'hint' }, plainHint) : null);
+      // replaceChildren prints null as text, unlike h(): spread an empty list instead.
+      ...(p.reportFormats[key] === 'rich' ? [formatHint('rich')] : plainHint ? [h('span', { class: 'hint' }, plainHint)] : []));
     redraw();
     return box;
   }
@@ -1237,7 +1251,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
           : findingOwn(s) ? findingSectionTitleInput(findingOwn(s), { 'aria-label': `Name of section ${k + 1}`, 'data-key': s.key })
             : labelInput(s, 'label', { 'aria-label': `Name of section ${k + 1}`, 'data-key': s.key }),
         customOf(s) ? h('span', { class: 'hint' }, 'Your own section. Text edited in Details & cover.')
-          : findingOwn(s) ? h('span', { class: 'hint' }, 'Your own section, in every finding. Empty in a finding: not printed there.')
+          : findingOwn(s) ? h('span', { class: 'hint' }, 'Your own section.')
             : SECTION_HELP[s.key] ? h('span', { class: 'hint' }, SECTION_HELP[s.key]) : null,
         h('span', { class: 'spacer' }),
         findingOwn(s) ? h('button', { type: 'button', class: 'ghost small-btn', 'data-testid': 'finding-section-remove', 'aria-label': `Delete section ${s.label}`,
@@ -2049,7 +2063,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       const redraw = () => box.replaceChildren(
         h('div', { class: 'row sect-head' }, heading(key), h('span', { class: 'spacer' }), formatSelect(f.formats, key, () => { redraw(); fitAll(); })),
         textArea(f, key, { rows: 3, code: f.formats[key] === 'code', 'data-testid': key, 'aria-label': fs(key).label }),
-        formatHint(f.formats[key]));
+        ...[formatHint(f.formats[key])].filter(Boolean));
       redraw();
       return box;
     };
@@ -2059,7 +2073,16 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       const id = s.key.slice(5);
       const box = h('div', { class: 'field', dataset: { section: s.key } });
       const entry = () => f.sectionText[id] ?? { text: '', format: 'plain' };
-      const put = (next) => setField(f.sectionText, id, next);
+      // All of a finding's own-section text (hidden sections too) fits in LIMITS.sectionTextPerFinding;
+      // an edit that would grow past it is refused and the box keeps the stored text.
+      const put = (next) => {
+        const others = Object.entries(f.sectionText).reduce((n, [k, v]) => n + (k === id ? 0 : v.text.length), 0);
+        if (others + next.text.length > LIMITS.sectionTextPerFinding && next.text.length > entry().text.length) {
+          say(`Not added: this finding's own sections can hold ${LIMITS.sectionTextPerFinding.toLocaleString('en')} characters together (${others.toLocaleString('en')} are in its other sections).`, 'error');
+          return false;
+        }
+        return setField(f.sectionText, id, next);
+      };
       const redraw = () => {
         const cur = entry();
         box.replaceChildren(
@@ -2074,7 +2097,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
               if (!put({ ...entry(), text: clean })) { e.target.value = entry().text; return; }
               if (clean !== e.target.value) e.target.value = clean;
             } }),
-          formatHint(cur.format));
+          ...[formatHint(cur.format)].filter(Boolean));
       };
       redraw();
       return box;

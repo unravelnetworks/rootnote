@@ -108,6 +108,38 @@ for (const [engine, port] of [['chrome', 9597], ['firefox', 9697]]) test(`own fi
       assert.deepEqual(back.project.sections.finding, before.project.sections.finding);
       assert.deepEqual(back.findings.map((f) => f.sectionText), before.findings.map((f) => f.sectionText));
     });
+
+    await t.test('an edit while the delete question is open ends it: nothing is deleted (Codex 223 R1)', async () => {
+      await b.evaluate(nav('Sections & scoring'));
+      const before = await b.evaluate(snap);
+      await b.evaluate("document.querySelector('[data-testid=finding-section-remove]').click()");
+      assert.ok(await b.waitFor("!!document.querySelector('dialog.confirm')", 10000));
+      // The project changes while the question is open (another view could do the same).
+      await b.evaluate(type(`[data-testid=sections-finding] input[data-key="fsec-${id}"]`, 'Outcome 2'));
+      await b.evaluate("document.querySelector('dialog.confirm [data-confirm]').click()");
+      assert.ok(await b.waitFor("/was not deleted: the project changed/.test(document.querySelector('.status').textContent)", 10000));
+      const after = await b.evaluate(snap);
+      assert.equal(after.project.findingCustomSections.length, 1);
+      assert.deepEqual(after.findings.map((f) => f.sectionText), before.findings.map((f) => f.sectionText));
+    });
+
+    await t.test("a finding's own sections hold 120,000 characters together; more is refused and the box keeps its text (Codex 223 R2)", async () => {
+      for (let i = 0; i < 6; i++) await b.evaluate("document.querySelector('[data-testid=finding-section-add]').click()");
+      const ids = (await b.evaluate(snap)).project.findingCustomSections.map((c) => c.id);
+      assert.equal(ids.length, 7);
+      await b.evaluate(openFinding(1));
+      assert.ok(await b.waitFor(`!!document.querySelector('[data-testid="custom-section-${ids[6]}"]')`, 10000));
+      for (const sid of ids.slice(0, 6)) await b.evaluate(type(`[data-testid="custom-section-${sid}"]`, 'x'.repeat(20000)));
+      const f = (await b.evaluate(snap)).findings[1];
+      assert.equal(Object.values(f.sectionText).reduce((n, v) => n + v.text.length, 0), 120000, 'exactly the limit is accepted');
+      await b.evaluate(type(`[data-testid="custom-section-${ids[6]}"]`, 'y'));
+      assert.ok(await b.waitFor("/own sections can hold 120,000 characters together/.test(document.querySelector('.status').textContent)", 10000));
+      assert.equal(await b.evaluate(`document.querySelector('[data-testid="custom-section-${ids[6]}"]').value`), '');
+      assert.equal((await b.evaluate(snap)).findings[1].sectionText[ids[6]], undefined);
+      // Shrinking is always possible.
+      await b.evaluate(type(`[data-testid="custom-section-${ids[0]}"]`, 'short'));
+      assert.equal((await b.evaluate(snap)).findings[1].sectionText[ids[0]].text, 'short');
+    });
   } finally {
     await b.close();
   }

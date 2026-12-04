@@ -78,3 +78,23 @@ test('copied finding: Markdown and plain text, sub-headings below the section', 
   assert.match(plain, /Result\n------\n\nSteps\n\n- one/);
   assert.match(plain, /=SUM\(A1\) and bold/);
 });
+
+test('Check & export scans own sections (hidden too) and formatted text as it renders; a prompt counts once', async () => {
+  const { checklist } = await import('../src/editor/checklist.js');
+  const d = project();
+  d.project.client = 'Fictional client';
+  d.findings[0].sectionText.Chid04 = { text: '[[supply observed evidence]] {client}', format: 'rich' };
+  d.findings[0].sectionText.Cres01 = { text: 'TO**DO** later and [[one]]', format: 'rich' };
+  const w = checklist(d).filter((x) => x.go === 'F-001').map((x) => x.text);
+  assert.ok(w.some((t) => /Unfilled \{client\} in Hidden/.test(t)), w.join('\n'));
+  assert.ok(w.some((t) => /placeholder text/.test(t)), 'TO**DO** renders TODO');
+  assert.ok(w.some((t) => /^2 unfilled \[\[…\]\] prompts/.test(t)), w.join('\n'));
+});
+
+test('CSV headers stay unique after formula neutralisation', () => {
+  const d = project();
+  d.project.findingCustomSections.push({ id: 'Cf1', title: '=X' }, { id: 'Cf2', title: "'=X" });
+  d.project.sections.finding.push({ key: findingSectionKey('Cf1'), label: '=X', enabled: true }, { key: findingSectionKey('Cf2'), label: "'=X", enabled: true });
+  const [header] = parseCsv(findingsCsv(d));
+  assert.equal(new Set(header).size, header.length, header.join(' | '));
+});

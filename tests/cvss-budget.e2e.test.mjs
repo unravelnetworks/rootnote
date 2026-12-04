@@ -49,7 +49,7 @@ function nearLimitProject() {
     width: 800, height: 870, bytes: png.length, sha256: createHash('sha256').update(png).digest('hex'), caption: 'Synthetic', tallMode: 'fit' }));
   p.findings = Array.from({ length: 20 }, (_, i) => ({ id: `F-${String(i + 1).padStart(3, '0')}`, title: `Budget finding ${i + 1}`, rating: null, cvss: i === 1 ? V31 : null,
     affectedAssets: [], description: '', impact: '', threat: '', recommendation: '', formats: defaultFormats(), details: [], status: 'open',
-    evidence: i ? [] : p.images.map((im) => im.id), references: [], cwe: '', vulnerabilityType: '' }));
+    evidence: i ? [] : p.images.map((im) => im.id), references: [], cwe: '', vulnerabilityType: '', sectionText: {} }));
   p.project.nextFindingNumber = 21;
   p.project.nextImageNumber = 10;
   let need = TEST_FILE_BYTES - 16 - Buffer.byteLength(JSON.stringify(p));
@@ -110,6 +110,7 @@ test('in recovery, clearing a pending score asks first and offers no Undo', { sk
   const p = JSON.parse(nearLimitProject());
   p.findings[0].cvss = V31;
   p.schemaVersion = 6;
+  delete p.project.findingCustomSections; delete p.project.reportFormats; for (const f of p.findings) delete f.sectionText; // v9 fields
   delete p.project.scoring.cvssVersion;
   const need = TEST_FILE_BYTES - 1 - Buffer.byteLength(JSON.stringify(p));
   if (need < 0) p.findings[0].description = p.findings[0].description.slice(-need); else p.project.executiveSummary = 'x'.repeat(need);

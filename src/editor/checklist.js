@@ -5,6 +5,7 @@
 import { resolveFindingPrefix, screenshotRefs } from '../app/project.js';
 import { countPrompts } from '../app/starter-library.js';
 import { tokensIn } from '../app/name-tokens.js';
+import { parseRich, richToPlain } from '../app/rich.js';
 import { cvssVersion, reportCvssVersion, staleCvssLabel } from '../scoring/index.js';
 
 const PLACEHOLDER = /\b(TODO|TBD|FIXME|lorem ipsum|XXX)\b|\[(insert|placeholder)[^\]]*\]/i;
@@ -36,10 +37,14 @@ export function checklist(doc) {
   if (hidden.length) warnings.push({ where: 'Sections & scoring', go: 'layout', text: `Hidden in the report: ${hidden.join(', ')}. Their content stays saved.` });
 
   const images = new Map(doc.images.map((im) => [im.id, im]));
-  const scan = (where, go, value) => {
-    if (PLACEHOLDER.test(value || '')) warnings.push({ where, go, text: 'Contains placeholder text (TODO, TBD, lorem ipsum, [insert …]).' });
+  // Each value is text or [text, format]. Formatted (rich) text is checked as typed and as it
+  // renders (TO**DO** prints TODO); a prompt found both ways counts once.
+  const rendered = (text, format) => (format === 'rich' ? richToPlain(parseRich(text || '')) : '');
+  const scan = (where, go, values) => {
+    const items = values.map((v) => (Array.isArray(v) ? v : [v, 'plain']));
+    if (items.some(([t, f]) => PLACEHOLDER.test(t || '') || PLACEHOLDER.test(rendered(t, f)))) warnings.push({ where, go, text: 'Contains placeholder text (TODO, TBD, lorem ipsum, [insert …]).' });
     // Starter library and starter project prompts.
-    const n = countPrompts(value);
+    const n = items.reduce((sum, [t, f]) => sum + Math.max(countPrompts(t || ''), countPrompts(rendered(t, f))), 0);
     if (n) warnings.push({ where, go, text: `${n} unfilled [[…]] prompt${n > 1 ? 's' : ''}: replace ${n > 1 ? 'each' : 'it'} with what you observed, or delete ${n > 1 ? 'them' : 'it'}.` });
   };
   tokenWarning(warnings, 'Details & cover', 'details', [['Report title', p.title], ['Subtitle', p.subtitle], ['Client', p.client],
@@ -50,9 +55,10 @@ export function checklist(doc) {
   tokenWarning(warnings, 'Sections & scoring', 'layout', [['Finding ID prefix', p.findingPrefix],
     ...Object.values(p.labels ?? {}).map((v) => ['Labels', v]),
     ...[...p.sections.report, ...p.sections.finding].map((x) => ['Section names', x.label])]);
-  scan('Details & cover', 'details', [p.title, p.subtitle, p.client, p.scope, p.executiveSummary, p.ratingMethod?.text,
-    ...(p.customSections ?? []).flatMap((c) => [c.title, c.text]),
-    ...p.engagement.rows.map((r) => `${r.label}\n${r.value || ''}`)].join('\n'));
+  const rf = p.reportFormats ?? {};
+  scan('Details & cover', 'details', [p.title, p.subtitle, p.client, [p.scope, rf.scope], [p.executiveSummary, rf.executiveSummary], [p.ratingMethod?.text, rf.ratingMethod],
+    ...(p.customSections ?? []).flatMap((c) => [c.title, [c.text, c.format]]),
+    ...p.engagement.rows.flatMap((r) => [r.label, [r.value || '', r.source === 'custom' ? r.format : 'plain']])]);
 
   // A custom CVSS label naming another version than the report's: shown with the report's
   // version beside it, never rewritten; the author decides.
@@ -91,11 +97,17 @@ export function checklist(doc) {
     }
     const detailsText = (f.details || []).filter((b) => b.type === 'text').map((b) => b.text);
     const references = f.references || [];
+    // v9: the finding's own sections, hidden ones too (they can be shown later).
+    const ownTitle = (id) => (p.findingCustomSections ?? []).find((c) => c.id === id)?.title ?? 'own section';
+    const own = Object.entries(f.sectionText ?? {});
     tokenWarning(warnings, where, f.id, [['Title', f.title], ['Vulnerability type', f.vulnerabilityType], ...(f.affectedAssets || []).map((a) => [label('assets'), a]),
       ...['description', 'impact', 'threat', 'recommendation'].map((k) => [label(k), f[k]]), ...detailsText.map((t) => [label('details'), t]),
-      ...refs.map((r) => ['captions', images.get(r.imageId)?.caption]), ...references.flatMap((r) => [[label('references'), r.title], [label('references'), r.url]])]);
-    scan(where, f.id, [f.title, f.vulnerabilityType ?? '', ...(f.affectedAssets || []), f.description, ...detailsText, f.impact, f.threat, f.recommendation, ...refs.map((r) => images.get(r.imageId)?.caption),
-      ...references.flatMap((r) => [r.title, r.url])].join('\n'));
+      ...refs.map((r) => ['captions', images.get(r.imageId)?.caption]), ...references.flatMap((r) => [[label('references'), r.title], [label('references'), r.url]]),
+      ...own.map(([id, v]) => [ownTitle(id), v.text])]);
+    const fmt = (k) => f.formats?.[k] ?? 'plain';
+    scan(where, f.id, [f.title, f.vulnerabilityType ?? '', ...(f.affectedAssets || []), [f.description, fmt('description')],
+      ...(f.details || []).filter((b) => b.type === 'text').map((b) => [b.text, b.format]), [f.impact, fmt('impact')], [f.threat, fmt('threat')], [f.recommendation, fmt('recommendation')],
+      ...refs.map((r) => images.get(r.imageId)?.caption), ...references.flatMap((r) => [r.title, r.url]), ...own.map(([, v]) => [v.text, v.format])]);
     // Duplicates are allowed (rule 18) but are usually a slip.
     const seen = new Set();
     const dup = references.filter((r) => { const k = `${r.title}\n${r.url}`; if (seen.has(k)) return true; seen.add(k); return false; }).length;

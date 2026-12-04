@@ -51,7 +51,7 @@ function nearLimitProject(make = createEmptyProject) {
   p.findings = Array.from({ length: 20 }, (_, i) => ({ id: `F-${String(i + 1).padStart(3, '0')}`, title: `Budget finding ${i + 1}`, rating: null, cvss: null,
     affectedAssets: [], description: '', impact: '', threat: '', recommendation: '', formats: defaultFormats(), details: [], status: 'open',
     evidence: i ? [] : p.images.map((im) => im.id), ...(i ? {} : { references: [{ title: 'Old', url: '' }] }),
-    ...(p.schemaVersion >= 6 ? { cwe: '', vulnerabilityType: '' } : {}) }));
+    ...(p.schemaVersion >= 6 ? { cwe: '', vulnerabilityType: '' } : {}), ...(p.schemaVersion >= 9 ? { sectionText: {} } : {}) }));
   p.project.nextFindingNumber = 21;
   p.project.nextImageNumber = 10;
   let need = TEST_FILE_BYTES - 16 - Buffer.byteLength(JSON.stringify(p));
@@ -122,7 +122,7 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`copy a
     assert.ok(await b.waitFor("document.getElementById('app').dataset.ready === '1'"));
     await b.setFile('[data-testid=open-input]', file);
     assert.ok(await b.waitFor(`${snap}.findings.length === 20`, 90000));
-    assert.equal(await b.evaluate(`${snap}.schemaVersion`), 8);
+    assert.equal(await b.evaluate(`${snap}.schemaVersion`), 9);
     await b.evaluate("[...document.querySelectorAll('.navitem')].find((e) => e.textContent.includes('Budget finding 1')).click()");
     await b.evaluate("document.querySelector('[data-testid=copy-finding]').click()");
     assert.ok(await b.waitFor("!!document.querySelector('[data-testid=copy-dialog][open]')"));
