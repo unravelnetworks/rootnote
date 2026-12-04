@@ -19,6 +19,18 @@ Choose **Save** or press Ctrl+S.
 
 In Chrome and Edge, if saving is cancelled or blocked, nothing is saved. To download a copy instead, choose **Download project file** from the menu (⋯) and check that it arrived.
 
+## If the file changed on disk
+
+In Chrome and Edge, before **Save** writes over a project file you opened from an engagement folder or saved through the save window, Rootnote checks that the file still holds what it opened or last saved. If another program or script changed it meanwhile, nothing is written and Rootnote asks:
+
+- **Cancel** keeps your work open and leaves the file as it is.
+- **Save a copy…** saves your work to another file.
+- **Reload from disk** opens the file as it is now. Rootnote asks before it discards your unsaved changes.
+
+When you return to the tab, Rootnote may show a "may have changed" notice with **Reload from disk**. This notice checks the file's size and date; Save checks its contents.
+
+The check runs just before writing. A program writing to the file at that same moment can still be missed. Downloads (Firefox and Safari) are not checked.
+
 ## Where did my file go?
 
 - **Saved to file:** it is where you chose in the save window.
@@ -61,6 +73,8 @@ Turning the switch off deletes the draft, and Rootnote tells you whether that wo
 ## If a file will not open
 
 **Open…** checks the whole file first. If it is damaged or not a Rootnote project, Rootnote says why and leaves your current work as it was.
+
+If a file's next finding or screenshot number is not above the highest one in use, Rootnote names the number and the value it needs. When that is the only problem, it offers **Repair and open a copy**: it raises those numbers and opens the project as an unsaved copy. The file itself is not changed, and Save asks where to put the copy. Repair cannot recover numbers used by findings or screenshots deleted outside Rootnote.
 
 If Rootnote says a project is too large to save, remove some text or screenshots. **Download original file** keeps the file you opened unchanged while you do that.
 

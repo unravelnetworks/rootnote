@@ -267,7 +267,7 @@ input.mono { font: 13px/1.4 Consolas, "Cascadia Mono", monospace; }
 /* Print / Save as PDF: only the preview page boxes, one per sheet, at their exact size. */
 @media print {
   html, body { background: #fff !important; }
-  .top, .nav, .status, .recovery, .sr-only, .pv-toolbar, .pv-note, .pv-control, .menu, .live, .undo-bar { display: none !important; }
+  .top, .nav, .status, .recovery, .sr-only, .pv-toolbar, .pv-note, .pv-control, .menu, .live, .undo-bar, .disk-note { display: none !important; }
   .layout, .main, .panel, .pv, .pv-pages { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: #fff !important; box-shadow: none !important; max-width: none !important; }
   .pv-page { margin: 0 !important; box-shadow: none !important; break-after: auto; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   /* A new sheet starts before each page after the first, never after the last one (a break
@@ -766,3 +766,7 @@ dialog.fill-dialog .fill-field pre { font: 12px/1.45 Consolas, monospace; }
 dialog.fill-dialog .reverse-list { max-height: 40vh; overflow: auto; margin: 8px 0; }
 dialog.fill-dialog .reverse-row { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; overflow-wrap: anywhere; }
 dialog.fill-dialog .reverse-row .mono { font-family: Consolas, monospace; font-size: 12px; }
+/* The project file changed on disk (a hint when returning to the tab). */
+.disk-note { position: sticky; top: var(--top-h, 52px); z-index: 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 20px; background: var(--warn-bg); border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.disk-note > span { flex: 1; min-width: 0; }
+.disk-note button { padding: 4px 11px; }

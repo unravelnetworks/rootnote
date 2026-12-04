@@ -17,6 +17,7 @@ const snap = 'window.__fieldnote.snapshot()';
 
 const FAKE_FS = `(() => {
   const file = (name, data) => ({ kind: 'file', name, data,
+    async isSameEntry(o) { return o === this; },
     async getFile() { return new File([this.data], this.name, { lastModified: 1761000000000 }); },
     async queryPermission() { return window.__ask ? 'prompt' : 'granted'; },
     requestPermission() { return new Promise((r) => { window.__answer = r; }); },

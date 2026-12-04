@@ -23,10 +23,14 @@ const FAKE = `(() => {
   const w = window;
   w.__picker = { mode: 'ok', writeMode: 'ok', calls: [], saves: [], aborts: 0, gate: null };
   const handle = (name) => ({
-    name, kind: 'file',
+    name, kind: 'file', bytes: new Uint8Array(0), modified: 1761000000000,
+    async isSameEntry(o) { return o === this; },
+    // Like the real handle: reads back what was last written (the app checks it before writing over it).
+    async getFile() { return new File([this.bytes], name, { lastModified: this.modified }); },
     queryPermission: async () => (w.__picker.writeMode === 'deny' ? 'denied' : 'granted'),
     requestPermission: async () => 'denied',
-    createWritable: async () => {
+    async createWritable() {
+      const self = this;
       const parts = [];
       return {
         write: async (data) => {
@@ -38,6 +42,7 @@ const FAKE = `(() => {
         close: async () => {
           const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
           let o = 0; for (const p of parts) { bytes.set(p, o); o += p.length; }
+          self.bytes = bytes; self.modified += 1000;
           w.__picker.saves.push({ name, size: bytes.length, text: name.endsWith('.json') ? new TextDecoder().decode(bytes) : null,
             zip: bytes[0] === 0x50 && bytes[1] === 0x4b });
         },
