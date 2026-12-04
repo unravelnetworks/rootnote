@@ -254,6 +254,8 @@ export async function exportDocxV2(project, options = {}) {
     styles:{default:{title:{run:{size:64,bold:true,color:'000000'},paragraph:{spacing:{before:240,after:240}}},
       heading1:{run:{size:34,bold:true,color:BASE.ink},paragraph:{keepNext:true,spacing:{before:260,after:180},border:{bottom:rule(accent,6)}}},
       heading2:{run:{size:24,bold:true,color:accent},paragraph:{keepNext:true,spacing:{before:BASE.heading2BeforePt*20,after:BASE.heading2AfterPt*20}}},
+      // A small sub-heading inside a finding section (formatted text): body size, bold, dark, tight.
+      heading3:{run:{size:22,bold:true,color:BASE.ink},paragraph:{keepNext:true,spacing:{before:140,after:60}}},
       document:{run:{font:BASE.bodyFont,size:22,color:BASE.ink},paragraph:{spacing:{after:140,line:276}}}},
       characterStyles:[{id:'CodeChar',name:'Code Char',run:{font:BASE.codeFont,size:19,color:BASE.ink,shading:{fill:BASE.codeFill}}}],paragraphStyles:[
       {id:'Body',name:'Body',basedOn:'Normal',next:'Body',paragraph:{widowControl:true,spacing:{after:BASE.bodyAfterPt*20,line:BASE.bodyLinePt*20}}},
