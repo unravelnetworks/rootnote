@@ -970,7 +970,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       input?.select();
     };
     return card('Your own finding sections', h('div', { class: 'field', 'data-testid': 'finding-sections-add' },
-      h('p', { class: 'hint' }, 'Sections every finding gets, such as a result or a root cause. Each finding fills in its own text; a section left empty is not printed in that finding. Rename, reorder or hide them in the list above.'),
+      h('p', { class: 'hint' }, 'Sections every finding gets, such as a result or a root cause. Each finding fills in its own text; a section left empty is not printed in that finding. Rename, reorder or hide them in the list below.'),
       h('div', { class: 'row wrap' },
         ...FINDING_SECTION_PRESETS.map((t) => h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'finding-section-preset', onclick: () => add(t) }, `Add "${t}"`)),
         h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'finding-section-add', onclick: () => add('New section') }, 'Add a section')),
@@ -1285,8 +1285,8 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
         checkbox(p.classificationDisplay, 'summaryColumn', 'Add a classification column to the findings summary'),
         h('span', { class: 'hint' }, 'Your own entries, printed as typed. Empty values are left out. They do not change the rating or status counts.'))),
       sectionList('report', 'Report sections (in order)'),
-      sectionList('finding', 'Sections of each finding (in order)'),
       findingSectionsAdd(),
+      sectionList('finding', 'Sections of each finding (in order)'),
       disclose('labels', 'Rename the words the report uses', 'Headings, captions, cover and footer words',
         h('div', { class: 'grid2', 'data-testid': 'labels' }, ...LABEL_KEYS_V6.map((k) => field(LABEL_TEXT[k], labelInput(p.labels, k, { 'data-key': k }))))));
   }
