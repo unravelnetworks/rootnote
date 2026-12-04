@@ -111,7 +111,7 @@ Tested up to 150 findings, 400 screenshots and a 256 MB project file, on Windows
 - One section per finding, starting on a new page (a long finding continues over further pages), with its rating, status, vulnerability type and CWE. You choose which sections appear, their order and their names in **Sections & scoring**. Empty optional sections are left out:
   - affected assets, description, additional details, impact, threat, recommendation, references
   - additional details keep your text and screenshots in the order you placed them; screenshots are numbered and captioned
-- Each text section can be **plain text**, **formatted** (bold, italic, inline code, bullet and numbered lists, small headings) or **code** (monospace, kept exactly as typed).
+- Finding text sections can be **plain text**, **formatted** (bold, italic, inline code, bullet and numbered lists, small headings) or **code** (monospace, kept exactly as typed). The executive summary, scope and rating explanation can be plain text or formatted.
 - Real Word styles: Title, Heading 1/2, Body, Code, Caption. Figure numbers and "Page X of Y" are Word fields.
 
 **Formatting in plain-text fields:** a blank line starts a new paragraph, and a line starting with `- ` becomes a bullet. Code fields are kept exactly as typed.

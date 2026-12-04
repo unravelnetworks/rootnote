@@ -31,20 +31,20 @@ Below the key facts are the text sections: **Description**, **Impact**, **Recomm
 
 ### Formatted text
 
-Each text box has a format list: **Plain text**, **Formatted** or **Code**. Plain text is the default. Choose **Formatted** for a box where you want:
+Finding prose sections offer **Plain text** (the default), **Formatted** or **Code**. In **Additional details**, choose the format in a text block's **⋯** menu. Titles, names, references and other literal fields are not formatted. Choose **Formatted** where you want:
 
 - `**bold**` and `*italic*`
 - `` `code` `` inside a sentence
 - lines starting with `- ` for bullets, or `1. ` for a numbered list (numbers always start at 1)
 - a line starting with `### ` for a small heading inside the section
 
-Anything else stays exactly as typed. Links, tables and HTML are not formatting; put links in **References**. Switching the format never changes your text, only how it prints.
+Formatted text uses Rootnote's small formatting subset. It does not support links, tables or HTML as formatting; put links in **References**. A backslash before a mark, as in `\*`, prints the mark itself. Switching formats does not rewrite the stored text. Plain text and Code keep their existing behaviour.
 
-The **Executive summary**, **Scope** and **How findings are rated** texts can be Formatted too.
+The **Executive summary**, **Scope** and **How findings are rated** texts offer Plain text or Formatted.
 
 ### Your own sections
 
-Add sections every finding gets, such as **Result**, **Steps to reproduce** or **Root cause**, in **Sections & scoring** under **Your own finding sections**. Each finding then has a box for each one. A section left empty in a finding is not printed in that finding. Rename, reorder or hide them in the list of finding sections. **Delete** says how many findings have text in the section, and **Undo** brings it all back. A finding's own sections can hold 120,000 characters together.
+Add sections every finding gets, such as **Result**, **Steps to reproduce** or **Root cause**, in **Sections & scoring** under **Your own finding sections**. Each finding then has a box for each one. A section left empty in a finding is not printed in that finding. Rename, reorder or hide them in the list of finding sections; hidden sections keep their text. The names are text sections; no framework catalogue is included. Before deleting a section that contains text, Rootnote asks and names how many findings are affected. You can undo the deletion until the next edit. In over-budget recovery, deletion asks first and cannot be undone. Each section holds up to 20,000 characters per finding, and a finding's own sections up to 120,000 together.
 
 ## Put steps and screenshots in order
 
