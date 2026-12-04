@@ -77,3 +77,17 @@ test('Word: custom section H2, rich sub-headings one level down, bold, italic, C
     for (const p of ps) assert.ok((p.match(/<w:pStyle\b/g) ?? []).length <= 1);
   }
 });
+
+test('Word: inline code keeps surrounding bold and italic, and its tabs are Word tabs (Codex 221)', async () => {
+  const d = project();
+  d.project.executiveSummary = '**bold `a\tb` end** and *it `c`*';
+  const xml = await (await JSZip.loadAsync(await exportDocx(d))).file('word/document.xml').async('string');
+  const p = paras(xml).find((x) => textOf(x).startsWith('bold'));
+  const runsOf = (s) => s.match(/<w:r>[\s\S]*?<\/w:r>/g) ?? [];
+  const codeRuns = runsOf(p).filter((r) => r.includes('w:val="CodeChar"'));
+  assert.equal(codeRuns.length, 4, 'a, tab, b, c');
+  for (const r of codeRuns.slice(0, 3)) assert.match(r, /<w:b\/>/);
+  assert.match(codeRuns[3], /<w:i\/>/);
+  assert.ok(codeRuns.some((r) => r.includes('<w:tab/>')));
+  assert.ok(!p.includes('\t'), 'no literal tab character');
+});

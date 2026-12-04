@@ -44,8 +44,10 @@ let listInstance = 0;
 function richRuns(inlines, mark = {}) {
   return inlines.flatMap((n) => {
     if (n.type === 'br') return [new TextRun({ break: 1 })];
-    if (n.type === 'code') return [new TextRun({ text: n.text, style: 'CodeChar' })];
-    if (n.type === 'text') return n.text.split('\t').flatMap((part, i) => [...(i ? [new TextRun({ children: [new Tab()], ...mark })] : []), ...(part ? [new TextRun({ text: part, ...mark })] : [])]);
+    // Tabs become Word tab runs in text and inline code alike; code keeps any bold or italic around it.
+    const split = (text, extra) => text.split('\t').flatMap((part, i) => [...(i ? [new TextRun({ children: [new Tab()], ...mark, ...extra })] : []), ...(part ? [new TextRun({ text: part, ...mark, ...extra })] : [])]);
+    if (n.type === 'code') return split(n.text, { style: 'CodeChar' });
+    if (n.type === 'text') return split(n.text, {});
     return richRuns(n.children, { ...mark, ...(n.type === 'bold' ? { bold: true } : { italics: true }) });
   });
 }
