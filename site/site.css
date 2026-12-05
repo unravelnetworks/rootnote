@@ -80,13 +80,11 @@ th { background: var(--code); }
 .grid li, .split li { margin: .35em 0; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
 .who { margin-top: 20px; }
-/* On small screens the sample's pages come first (no Word or download needed), then the app, the
-   .docx and the zip; on a computer the order is app, zip, .docx and the pages link stays inline. */
+/* On small screens a link to the sample's pages comes first (no Word or download needed). It is
+   first in the page as well, so the keyboard order matches what is seen; on a computer it is hidden. */
 .actions .pages-link { display: none; }
 @media (max-width: 860px) {
-  .actions .pages-link { display: inline-block; order: -1; }
-  .actions .btn.docx { order: 1; }
-  .actions .btn.ghost { order: 2; }
+  .actions .pages-link { display: inline-block; }
   .sample-pages .pages { grid-template-columns: 1fr; max-width: 420px; }
 }
 @media (max-width: 860px) {

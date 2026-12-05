@@ -77,7 +77,8 @@ for (const d of ['app', 'guide', 'privacy', 'licence', 'security', 'download', '
 await writeFile(out + 'app/index.html', html);
 await cp(here('site.css'), out + 'assets/site.css');
 await cp(here('assets/sample-summary.png'), out + 'assets/sample-summary.png');
-// Pages of the sample Word report as Word for Windows prints them (cover and a finding).
+// Pages of the sample Word report as Word for Windows prints them (cover and a finding), rendered from
+// release-template/sample-report.docx of 0.7.0 (sha256 cdcdd60bb84503d6f2a7d25ff1c607e80cd4584562e674f26bc1866bc9e83013). Re-render them when the sample changes.
 for (const f of ['sample-cover.png', 'sample-finding.png']) await cp(here(`assets/${f}`), out + `assets/${f}`);
 for (const a of ['favicon-32.png', 'favicon-48.png', 'apple-touch-icon.png', 'emblem-64.png', 'unravel-networks-logo.jpg', 'social-share.jpg']) await cp(here('assets/' + a), out + 'assets/' + a);
 
@@ -142,7 +143,7 @@ await writeFile(out + 'index.html', page('/', 'Rootnote: screenshots and notes t
     <p class="kicker">Free · open source · one HTML file · works offline</p>
     <h1>From screenshots and notes to an editable Word pentest report.</h1>
     <p class="lede">Paste your evidence between the steps, black out what must not leave, and export a clean .docx you finish in Word. No install, no account, no server: your findings stay on your computer.</p>
-    <p class="actions"><a class="btn" href="/app/">Open Rootnote online</a> ${dl}${sampleName ? ` <a class="btn quiet docx" href="/download/${sampleName}">Download the sample report (.docx)</a> <a class="btn quiet pages-link" href="#sample-pages">Look inside the sample report</a>` : ''}</p>
+    <p class="actions">${sampleName ? '<a class="btn quiet pages-link" href="#sample-pages">Look inside the sample report</a> ' : ''}<a class="btn" href="/app/">Open Rootnote online</a> ${dl}${sampleName ? ` <a class="btn quiet" href="/download/${sampleName}">Download the sample report (.docx)</a>` : ''}</p>
     ${sampleName ? `<p class="sample-line">A fictional sample report, scored with CVSS 3.1. Also available <a href="/download/${sample40Name}">scored with CVSS 4.0</a>. <a href="#sample-pages">Look inside the sample report</a>.</p>` : ''}
     <p class="device">Writing a report works best on a computer. On a phone you can explore the app and the sample report.</p>
     <p><a href="https://youtu.be/IXkaaV7fJSE">Watch the demo on YouTube</a> (an edited walkthrough of the fictional sample).</p>
@@ -158,9 +159,9 @@ await writeFile(out + 'index.html', page('/', 'Rootnote: screenshots and notes t
   <h2 id="sample-pages-title">Look inside the sample report</h2>
   <p>Pages of the sample Word report as Word for Windows prints them. The client is fictional and the evidence is synthetic.${sampleName ? ` <a href="/download/${sampleName}">Download the .docx</a> to open it yourself.` : ''}</p>
   <div class="pages">
-    <figure><img src="/assets/sample-cover.png" width="784" height="1109" loading="lazy" alt="Cover page of the sample report: the report title, the client's and the tester's logos, the engagement ID, dates and a confidentiality label."><figcaption>Cover</figcaption></figure>
-    <figure><img src="/assets/sample-summary.png" width="784" height="1109" loading="lazy" alt="Findings summary page: eight findings with severity, CVSS 3.1 Base score, status and CWE, and counts per severity, CVSS band and status."><figcaption>Findings summary</figcaption></figure>
-    <figure><img src="/assets/sample-finding.png" width="784" height="1109" loading="lazy" alt="First finding page: key facts with a Critical severity and CVSS vector, the affected asset, the description, and numbered steps with a request in code and a captioned screenshot."><figcaption>A finding with steps, code and a screenshot</figcaption></figure>
+    <figure><a href="/assets/sample-cover.png"><img src="/assets/sample-cover.png" width="784" height="1109" loading="lazy" alt="Cover page of the sample report: the report title, the client's and the tester's logos, the engagement ID, dates and a confidentiality label."></a><figcaption>Cover</figcaption></figure>
+    <figure><a href="/assets/sample-summary.png"><img src="/assets/sample-summary.png" width="784" height="1109" loading="lazy" alt="Findings summary page: eight findings with severity, CVSS 3.1 Base score, status and CWE, and counts per severity, CVSS band and status."></a><figcaption>Findings summary</figcaption></figure>
+    <figure><a href="/assets/sample-finding.png"><img src="/assets/sample-finding.png" width="784" height="1109" loading="lazy" alt="First finding page: key facts with a Critical severity and CVSS vector, the affected asset, the description, and numbered steps with a request in code and a captioned screenshot."></a><figcaption>A finding with steps, code and a screenshot</figcaption></figure>
   </div>
 </section>
 
