@@ -1270,8 +1270,14 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     || Object.values(doc.project.sectionParts).some((l) => l.length) || Object.keys(doc.project.sectionTemplates).length > 0;
   /** The optional finding structure behind one collapsed entry (owner rule: invisible until
    * chosen). It opens by itself when the report already uses it; opening it changes nothing. */
+  // Decided once per opened project (generation): open when it already uses the structure,
+  // closed otherwise; after that, the user's own open or close stands.
+  let structureDecided = -1;
   function structureEntry() {
-    if (structureUsed()) disclosed.add('structure');
+    if (structureDecided !== generation) {
+      structureDecided = generation;
+      if (structureUsed()) disclosed.add('structure'); else disclosed.delete('structure');
+    }
     const own = doc.project.findingCustomSections.length;
     const subs = Object.values(doc.project.sectionParts).reduce((n, l) => n + l.length, 0);
     const summary = own || subs ? [own ? count(own, 'own section') : '', subs ? count(subs, 'sub-section') : ''].filter(Boolean).join(' · ') : 'Your own sections, sub-sections and starting text';

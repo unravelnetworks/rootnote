@@ -128,6 +128,18 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
       await b.evaluate(type(`[data-testid="part-title-${ids[0]}"]`, 'Demonstrated impact'));
     });
 
+    await t.test('the entry remembers a close within a project, and a New report starts closed (Codex 244)', async () => {
+      await b.evaluate(nav('Sections & scoring'));
+      assert.ok(await b.waitFor("!!document.querySelector('[data-testid=disclose-structure]')"));
+      assert.equal(await b.evaluate("document.querySelector('[data-testid=disclose-structure]').open"), true, 'open: this report uses the structure');
+      await b.evaluate("(() => { const d = document.querySelector('[data-testid=disclose-structure]'); d.open = false; d.dispatchEvent(new Event('toggle')); })()");
+      await b.evaluate(openFinding(0));
+      await b.evaluate(nav('Sections & scoring'));
+      assert.ok(await b.waitFor("!!document.querySelector('[data-testid=disclose-structure]')"));
+      assert.equal(await b.evaluate("document.querySelector('[data-testid=disclose-structure]').open"), false, 'a close stands across redraws');
+      await b.evaluate("(() => { const d = document.querySelector('[data-testid=disclose-structure]'); d.open = true; d.dispatchEvent(new Event('toggle')); })()");
+    });
+
     await t.test('starter text: saved per section and part, used by a new blank finding only', async () => {
       await b.evaluate("document.querySelector('[data-testid=disclose-parts-impact]').open = true");
       await b.evaluate(type('[data-testid=starter-impact-text]', 'In one sentence: [[gain]].'));
@@ -224,6 +236,20 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
       await b.evaluate(menu('save-to-library'));
       assert.ok(await b.waitFor("/of your own sections or sub-sections is not saved/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
       await b.evaluate("document.querySelector('dialog.confirm button.secondary').click()");
+    });
+
+    await t.test('a New blank report starts with the entry closed and no structure actions (Codex 244)', async () => {
+      await b.evaluate("document.querySelector('[data-testid=new-project]').click()");
+      assert.ok(await b.waitFor("!!document.querySelector('dialog [data-choice], dialog.confirm')", 10000));
+      // Unsaved changes may be asked about first; then the blank/settings choice.
+      for (let i = 0; i < 2 && await b.evaluate("!!document.querySelector('dialog')"); i++) {
+        await b.evaluate("(document.querySelector('dialog [data-choice=blank]') || document.querySelector('dialog [data-confirm]') || document.querySelector('dialog [data-choice]')).click()");
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      assert.ok(await b.waitFor(`${snap}.findings.length === 0 && Object.keys(${snap}.project.sectionParts).length === 0`, 10000));
+      await b.evaluate(nav('Sections & scoring'));
+      assert.ok(await b.waitFor("!!document.querySelector('[data-testid=disclose-structure]')"));
+      assert.equal(await b.evaluate("document.querySelector('[data-testid=disclose-structure]').open"), false);
     });
 
     assert.deepEqual(b.errors, []);
