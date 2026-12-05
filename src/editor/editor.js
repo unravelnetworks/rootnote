@@ -1275,8 +1275,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const own = doc.project.findingCustomSections.length;
     const subs = Object.values(doc.project.sectionParts).reduce((n, l) => n + l.length, 0);
     const summary = own || subs ? [own ? count(own, 'own section') : '', subs ? count(subs, 'sub-section') : ''].filter(Boolean).join(' · ') : 'Your own sections, sub-sections and starting text';
-    return h('div', { class: 'xcard', 'data-testid': 'structure-entry' },
-      disclose('structure', 'Customize finding structure', summary, findingSectionsAdd(), partsCard()));
+    return disclose('structure', 'Customize finding structure', summary, findingSectionsAdd(), partsCard());
   }
 
   /** A labelled group of settings that opens on request and stays open across redraws. */
