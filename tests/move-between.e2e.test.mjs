@@ -287,6 +287,8 @@ for (const [engine, port] of [['chrome', 9593], ['firefox', 9693]]) test(`move t
       const s = await b.evaluate(snap);
       const imgBlock = s.findings[0].details.find((x) => x.type === 'image');
       await move(`[data-block="${imgBlock.id}"]`, f3.id, 'details');
+      // The move lands after the dialog closes; save only once it is in the project.
+      assert.ok(await b.waitFor(`${snap}.findings[2].details.at(-1)?.imageId === ${JSON.stringify(imgBlock.imageId)}`, 10000));
       await b.evaluate("document.querySelector('[data-testid=save]').click()");
       const file = await waitForFile(dir, /\.rootnote\.json$/, 60000);
       const raw = readFileSync(file, 'utf8');

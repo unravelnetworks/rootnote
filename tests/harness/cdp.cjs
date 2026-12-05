@@ -16,7 +16,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // no dialog can be answered there. By default it is removed before the app loads, so the
 // app takes its download path; tests of the picker install a scripted fake instead.
 async function launch(name, port, { savePicker = false } = {}) {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rootnote-' + name + '-'));
+  // scripts/run-tests.mjs runs test files side by side; each worker gets its own port range
+  // (ROOTNOTE_PORT_OFFSET, a multiple of 1000), so files that use the same port never collide.
+  port += Number(process.env.ROOTNOTE_PORT_OFFSET || 0);
+  // Under scripts/run-tests.mjs the profile name carries the run id, so that run can close its
+  // own browsers (and only them) after a crash or time limit.
+  const run = /^r\d+x[0-9a-f]+$/.test(process.env.ROOTNOTE_RUN_ID || '') ? process.env.ROOTNOTE_RUN_ID + '-' : '';
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'rootnote-' + name + '-' + run));
   const proc = spawn(BROWSERS[name], [
     '--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'

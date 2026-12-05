@@ -8,13 +8,16 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import JSZip from 'jszip';
 import {
-  createEmptyProjectV5 as createEmptyProject, createEmptyProjectV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, openProjectFile, validateProjectFile, validateProjectFileV5,
+  createEmptyProjectV5 as createEmptyProject, createEmptyProjectV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, openProjectFile, validateProjectFile, validateProjectFileV5,
   projectFromSettings, SETTINGS_KEPT, REPORT_SECTIONS_V5, LIMITS, RATING_METHOD_LABEL,
 } from '../src/app/project.js';
 import { createReportPlan } from '../src/export-docx/plan.js';
 import { exportDocx } from '../src/export-docx/index.js';
 import { defaultRatingMethodText } from '../src/app/rating-method.js';
 import { checklist } from '../src/editor/checklist.js';
+
+// Converts a v8 project to the current format (v8 -> v9 -> v10).
+const toV10 = (x, o) => migrateV9toV10(migrateV8toV9(x, o), o);
 
 const schema = JSON.parse(await fs.readFile(new URL('../schema/project.v5.schema.json', import.meta.url), 'utf8'));
 const json = (d) => JSON.stringify(d);
@@ -44,7 +47,7 @@ test('a new project is v5: the section sits before the findings summary, off, wi
   assert.ok((await validateProjectFileV5(json(d), Buffer.byteLength(json(d)))).ok);
   const r = await openProjectFile(json(d), Buffer.byteLength(json(d)));
   assert.equal(r.migratedFrom, 5, 'v5 files open converted to v7');
-  assert.deepEqual(r.project, migrateV8toV9(migrateV7toV8(migrateV6toV7(migrateV5toV6(d)))));
+  assert.deepEqual(r.project, toV10(migrateV7toV8(migrateV6toV7(migrateV5toV6(d)))));
 });
 
 test('v4 -> v5 appends the section off with empty text and changes nothing else', () => {
@@ -82,7 +85,7 @@ test('the validator refuses a missing, malformed, oversized or Word-invalid rati
   const v4WithField = createEmptyProjectV4(NOW);
   v4WithField.project.ratingMethod = { text: '' };
   assert.match((await errorsOf(v4WithField)).join(), /unknown field "ratingMethod"/);
-  assert.equal((await openProjectFile(json({ ...createEmptyProject(NOW), schemaVersion: 10 }), 10)).newer, true);
+  assert.equal((await openProjectFile(json({ ...createEmptyProject(NOW), schemaVersion: 11 }), 11)).newer, true);
 });
 
 function planOf(d) { return createReportPlan(d); }

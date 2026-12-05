@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import JSZip from 'jszip';
 import {
-  createEmptyProjectV6 as createEmptyProject, createEmptyProjectV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, openProjectFile, validateProjectFile, validateProjectFileV6,
+  createEmptyProjectV6 as createEmptyProject, createEmptyProjectV5, migrateV5toV6, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, openProjectFile, validateProjectFile, validateProjectFileV6,
   projectFromSettings, SETTINGS_KEPT, SETTINGS_DROPPED, CUSTOM_LIMITS, customKey, newCustomSectionId, CUSTOM_SECTION_ID, LABEL_KEYS_V6, LIMITS, defaultFormats,
 } from '../src/app/project.js';
 import { createReportPlan } from '../src/export-docx/plan.js';
@@ -13,6 +13,9 @@ import { exportDocx } from '../src/export-docx/index.js';
 import { checklist } from '../src/editor/checklist.js';
 import { findingText } from '../src/app/finding-text.js';
 import { libraryErrors, openLibraryFile, entryFromFinding, findingFromEntry, LIBRARY_VERSION, serializeLibrary } from '../src/app/library.js';
+
+// Converts a v8 project to the current format (v8 -> v9 -> v10).
+const toV10 = (x, o) => migrateV9toV10(migrateV8toV9(x, o), o);
 
 const schema = JSON.parse(await fs.readFile(new URL('../schema/project.v6.schema.json', import.meta.url), 'utf8'));
 const json = (d) => JSON.stringify(d);
@@ -65,7 +68,7 @@ test('a new project is v6: no custom sections, classification in key facts only,
   assert.ok((await validateProjectFileV6(json(d), Buffer.byteLength(json(d)))).ok);
   const r = await openProjectFile(json(d), Buffer.byteLength(json(d)));
   assert.equal(r.migratedFrom, 6, 'v6 files open converted to v7');
-  assert.deepEqual(r.project, migrateV8toV9(migrateV7toV8(migrateV6toV7(d))));
+  assert.deepEqual(r.project, toV10(migrateV7toV8(migrateV6toV7(d))));
 });
 
 test('ids are a letter and at most 23 more word characters, random, and fit a 40-character bookmark', () => {
@@ -92,7 +95,7 @@ test('v5 -> v6 adds no custom row, the display defaults, the labels and empty cl
   assert.deepEqual(v6.findings, v5.findings.map((f) => ({ ...f, cwe: '', vulnerabilityType: '' })));
   const opened = await openProjectFile(json(v5), Buffer.byteLength(json(v5)));
   assert.equal(opened.migratedFrom, 5);
-  assert.deepEqual(opened.project.findings, v6.findings.map((f) => ({ ...f, sectionText: {} })), 'v9 adds only the empty custom-section text');
+  assert.deepEqual(opened.project.findings, v6.findings.map((f) => ({ ...f, sectionText: {}, partText: {} })), 'v9 and v10 add only the empty custom-section and part text');
 });
 
 test('the validator refuses broken custom sections, classification and display settings', async () => {
@@ -127,7 +130,7 @@ test('the validator refuses broken custom sections, classification and display s
   const v5 = createEmptyProjectV5(NOW);
   v5.project.customSections = [];
   assert.match((await errorsOf(v5)).join(), /unknown field "customSections"/);
-  assert.equal((await openProjectFile(json({ ...createEmptyProject(NOW), schemaVersion: 10 }), 10)).newer, true);
+  assert.equal((await openProjectFile(json({ ...createEmptyProject(NOW), schemaVersion: 11 }), 11)).newer, true);
 });
 
 test('ten sections with long titles, code text and Unicode fit and validate', async () => {

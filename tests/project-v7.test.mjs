@@ -5,13 +5,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import {
-  createEmptyProject, createEmptyProjectV6, createEmptyProjectV7, migrateV6toV7, migrateV7toV8, migrateV8toV9, openProjectFile, validateProjectFile, validateProjectFileV7, validateProjectFileV6,
+  createEmptyProject, createEmptyProjectV6, createEmptyProjectV7, migrateV6toV7, migrateV7toV8, migrateV8toV9, migrateV9toV10, openProjectFile, validateProjectFile, validateProjectFileV7, validateProjectFileV6,
   projectFromSettings, defaultFormats, SCHEMA_VERSION,
 } from '../src/app/project.js';
 import { createReportPlan } from '../src/export-docx/plan.js';
 import { ratingCounts } from '../src/scoring/index.js';
 import { findingsCsv } from '../src/app/csv.js';
 import { reportMarkdown } from '../src/app/report-markdown.js';
+
+// Converts a v8 project to the current format (v8 -> v9 -> v10).
+const toV10 = (x, o) => migrateV9toV10(migrateV8toV9(x, o), o);
 
 const schema = JSON.parse(await fs.readFile(new URL('../schema/project.v7.schema.json', import.meta.url), 'utf8'));
 const json = (d) => JSON.stringify(d);
@@ -24,7 +27,7 @@ const finding = (n, cvss) => ({ id: `F-00${n}`, title: `Finding ${n}`, rating: '
 function mixed(mode = 'severity+cvss') {
   const d = createEmptyProject(NOW);
   d.project.scoring.mode = mode;
-  d.findings = [finding(1, V31), finding(2, V40), finding(3, null)].map((f) => ({ ...f, sectionText: {} }));
+  d.findings = [finding(1, V31), finding(2, V40), finding(3, null)].map((f) => ({ ...f, sectionText: {}, partText: {} }));
   d.project.nextFindingNumber = 4;
   return d;
 }
@@ -42,7 +45,7 @@ test('the frozen v7 schema adds cvssVersion and the CVSS 4.0 Base pattern only',
 
 test('a v7 project: the report uses CVSS 3.1 until changed; the label keeps its default; it opens as v8 unchanged', async () => {
   const d = createEmptyProjectV7(NOW);
-  assert.equal(SCHEMA_VERSION, 9);
+  assert.equal(SCHEMA_VERSION, 10);
   assert.equal(d.schemaVersion, 7);
   assert.equal(d.project.scoring.cvssVersion, '3.1');
   assert.equal(d.project.labels.cvss, 'CVSS 3.1 Base');
@@ -50,7 +53,7 @@ test('a v7 project: the report uses CVSS 3.1 until changed; the label keeps its 
   assert.ok((await validateProjectFileV7(json(d), Buffer.byteLength(json(d)))).ok);
   const r = await openProjectFile(json(d), Buffer.byteLength(json(d)));
   assert.equal(r.migratedFrom, 7);
-  assert.deepEqual(r.project, migrateV8toV9(migrateV7toV8(d)));
+  assert.deepEqual(r.project, toV10(migrateV7toV8(d)));
 });
 
 test('v6 to v7 adds cvssVersion 3.1 and changes nothing else; labels and vectors are kept', async () => {
@@ -68,7 +71,7 @@ test('v6 to v7 adds cvssVersion 3.1 and changes nothing else; labels and vectors
   const r = await openProjectFile(json(v6), Buffer.byteLength(json(v6)));
   assert.equal(r.ok, true, r.errors?.join('; '));
   assert.equal(r.migratedFrom, 6);
-  assert.deepEqual(r.project, migrateV8toV9(migrateV7toV8(v7)));
+  assert.deepEqual(r.project, toV10(migrateV7toV8(v7)));
 });
 
 test('older versions stay strictly CVSS 3.1; v7 takes 3.1 and 4.0 side by side', async () => {
@@ -88,7 +91,7 @@ test('the validator refuses a bad cvssVersion, non-canonical or extended 4.0 vec
   await bad((d) => { d.findings[1].cvss = 'CVSS:4.0/AC:L/AV:N/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N'; }, /canonical CVSS 3\.1 or 4\.0/);
   await bad((d) => { d.findings[1].cvss = V40 + '/E:A'; }, /canonical CVSS 3\.1 or 4\.0/);
   await bad((d) => { d.findings[1].cvss = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:S/SA:N'; }, /canonical CVSS 3\.1 or 4\.0/);
-  assert.equal((await openProjectFile(json({ ...mixed(), schemaVersion: 10 }), 10)).newer, true);
+  assert.equal((await openProjectFile(json({ ...mixed(), schemaVersion: 11 }), 11)).newer, true);
 });
 
 test('the label names the report version; only a score in the other version names its own', () => {

@@ -44,7 +44,19 @@ The **Executive summary**, **Scope** and **How findings are rated** texts offer 
 
 ### Your own sections
 
-Add sections every finding gets, such as **Result**, **Steps to reproduce** or **Root cause**, in **Sections & scoring** under **Your own finding sections**. Each finding then has a box for each one. A section left empty in a finding is not printed in that finding. Rename, reorder or hide them in the list of finding sections; hidden sections keep their text. The names are text sections; no framework catalogue is included. Before deleting a section that contains text, Rootnote asks and names how many findings are affected. You can undo the deletion until the next edit. In over-budget recovery, deletion asks first and cannot be undone. Each section holds up to 20,000 characters per finding, and a finding's own sections up to 120,000 together.
+Add sections every finding gets, such as **Result**, **Steps to reproduce** or **Root cause**, in **Sections & scoring**: open **Customize finding structure** under the list of finding sections. Everything there is optional; a report that does not use it gets no extra sections or headings. Each finding then has a box for each own section. A section left empty in a finding is not printed in that finding. Rename, reorder or hide them in the list of finding sections; hidden sections keep their text. The names are text sections; no framework catalogue is included. Before deleting a section that contains text, Rootnote asks and names how many findings are affected. You can undo the deletion until the next edit. In over-budget recovery, deletion asks first and cannot be undone. Each section holds up to 20,000 characters per finding, and a finding's own sections up to 120,000 together.
+
+### Sub-sections
+
+A section can be split into named sub-sections, for example Impact into what you demonstrated and what an attacker could do next, if your report template asks for that. Add them under **Customize finding structure**, **Sub-sections and starting text**. Description, Impact, Threat, Recommendations and your own sections can have sub-sections, up to 8 per section and 40 in the report.
+
+Every finding then has one box per sub-section, each with its own format. In the report each sub-section prints as a small heading with its text under it. An empty sub-section is not printed, and a section with no text in it or its sub-sections is left out. Text the section already had stays above its sub-sections as its opening text, so adding sub-sections never moves or loses anything. A section's opening text and its sub-sections share that section's 20,000 characters in each finding.
+
+Before deleting a sub-section that contains text, Rootnote asks and names how many findings are affected. You can undo the deletion until the next edit.
+
+### Starting text for new findings
+
+In the same place you can give a section and its sub-sections starting text, for example a sentence with `[[prompts]]` to fill in. A new blank finding starts with it. Findings added from the library are not changed, and editing it later never changes existing findings. On a finding that already exists, choose **Fill empty boxes from starting text** in its **⋯** menu: only empty boxes are filled, and you can undo it. Plain text containing only spaces and formatted text that renders empty count as empty. Code containing spaces is kept. Starting text can be up to 20,000 characters per section, opening text and sub-sections together, and 120,000 in all. **New from settings** does not copy it, because it can name a client.
 
 ## Put steps and screenshots in order
 
@@ -53,7 +65,9 @@ Add sections every finding gets, such as **Result**, **Steps to reproduce** or *
 ![The insert bar between blocks, with Screenshot marked 1, above a text block.](__IMG_BLOCKS__)
 
 - **Code** blocks keep requests, responses and commands exactly as typed.
-- Each block's **⋯** menu moves it, changes it between text and code, or removes it.
+- Each block's **⋯** menu moves it, changes its format, or removes it.
+- **Move to section…** in a text block's **⋯** menu, once the report has its own sections, sub-sections or starting text, moves its text into a section or sub-section, for example steps you typed here before you had a **Steps to reproduce** section. Add such a section first under **Customize finding structure**; the move lists only sections the report has. An empty section or part takes the block's format; otherwise the formats must match. You can undo the move. This move is unavailable while a converted project is in over-budget recovery.
+- **Copy layout from…** in a finding's **⋯** menu, once the report has its own sections, sub-sections or starting text, and on a finding with an empty Additional details, copies the other finding's text and code blocks as empty blocks, preserving their order and formats. Screenshot blocks are skipped; no text or screenshots are copied.
 - You can also paste a screenshot (Ctrl+V) or drop image files onto the finding.
 
 The report keeps this order exactly. See [Add and edit screenshots](../screenshots/).
@@ -70,7 +84,7 @@ Starter findings contain prompts in double brackets, such as `[[affected endpoin
 
 ## Reuse findings with the library
 
-The **Finding library** holds findings you want to use again. It is a separate file that you open and save yourself. It keeps a finding's standard fields and their formats, but not the text of your own sections; Rootnote says so before saving.
+The **Finding library** holds findings you want to use again. It is a separate file that you open and save yourself. It keeps a finding's standard fields and their formats, but not the text of your own sections or of sub-sections; Rootnote says so before saving.
 
 ![The Finding library with the OWASP starter tab marked 1 and Open library marked 2.](__IMG_LIBRARY__)
 

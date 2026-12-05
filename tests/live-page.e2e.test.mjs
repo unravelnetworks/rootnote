@@ -39,11 +39,11 @@ for (const [engine, port] of [['chrome', 9593], ['firefox', 9693]]) test(`live p
       // The same page in the full Preview carries this finding's heading.
       await b.evaluate(open('Preview'));
       assert.ok(await b.waitFor("document.querySelectorAll('[data-testid=preview] .pv-page').length > 0", 20000));
-      // Numbered like the report footer: body pages only.
-      const bodyPages = "document.querySelectorAll('[data-testid=preview] .pv-page-body')";
-      assert.equal(String(await b.evaluate(`${bodyPages}.length`)), total);
-      assert.match(await b.evaluate(`${bodyPages}[${from} - 1].textContent`), /Customers can read/);
-      assert.match(await b.evaluate(`${bodyPages}[${from} - 1].querySelector('.pv-running-footer').textContent`), new RegExp(`${from} of ${total}$`));
+      // Numbered like the Word footer (PAGE of NUMPAGES): every page, the cover is page 1.
+      const pages = "document.querySelectorAll('[data-testid=preview] .pv-page')";
+      assert.equal(String(await b.evaluate(`${pages}.length`)), total);
+      assert.match(await b.evaluate(`${pages}[${from} - 1].textContent`), /Customers can read/);
+      assert.match(await b.evaluate(`${pages}[${from} - 1].querySelector('.pv-running-footer').textContent`), new RegExp(`${from} of ${total}$`));
       assert.equal(await b.evaluate("document.querySelector('[data-testid=live-pane]').hidden"), true, 'not beside Preview');
     });
 

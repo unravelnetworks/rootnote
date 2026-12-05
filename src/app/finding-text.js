@@ -82,7 +82,12 @@ export function findingBlock(plan, f, md, level, { handoff = true } = {}) {
     if (s.kind === 'text') {
       parts.push(s.key === 'assets'
         ? s.text.split('\n').filter(Boolean).map((a) => (md ? `- ${codeSpan(a)}` : `- ${a}`)).join('\n')
-        : body(s.text, s.format, md, { headingLevel: level + 2 }));
+        : s.hasText === false ? '' : body(s.text, s.format, md, { headingLevel: level + 2 }));
+      // v10: each part as a heading one level below the section, its text below it.
+      for (const part of s.parts ?? []) {
+        parts.push(md ? `${hashes}## ${escapeMd(part.title)}` : part.title);
+        parts.push(body(part.text, part.format, md, { headingLevel: level + 3 }));
+      }
     } else if (s.kind === 'blocks') {
       for (const b of s.blocks) parts.push(b.kind === 'text' ? body(b.text, b.format, md, { headingLevel: level + 2 }) : figureText(b.image, md, plan.labels));
     } else if (s.kind === 'evidence') {

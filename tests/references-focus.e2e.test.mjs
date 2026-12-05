@@ -46,6 +46,8 @@ for (const [engine, port] of [['chrome', 9584], ['firefox', 9684]]) test(`refere
     await t.test('the Guide link is a plain new-tab link and returns focus to the menu', async () => {
       const link = await b.evaluate("(() => { const a = document.querySelector('[data-testid=guide-link]'); return [a.tagName, a.getAttribute('href'), a.target, a.rel]; })()");
       assert.deepEqual(link, ['A', 'https://rootnote.unravelnetworks.com/guide/', '_blank', 'noopener noreferrer']);
+      // Shown as just "Guide"; screen readers still hear that it opens a new tab.
+      assert.deepEqual(await b.evaluate("(() => { const a = document.querySelector('[data-testid=guide-link]'); return [a.textContent, a.getAttribute('aria-label')]; })()"), ['Guide', 'Guide (online, opens in a new tab)']);
       // Close behaviour only: prevent the navigation itself in the test.
       await b.evaluate("(() => { const m = document.querySelector('[data-testid=more-menu]'); m.open = true; const a = m.querySelector('[data-testid=guide-link]'); a.addEventListener('click', (e) => e.preventDefault(), { once: true }); a.click(); })()");
       assert.equal(await b.evaluate("document.querySelector('[data-testid=more-menu]').open"), false);

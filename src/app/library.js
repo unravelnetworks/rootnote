@@ -175,7 +175,10 @@ export function checkLibrary(library, appVersion) {
 
 /** How many of a finding's custom sections hold text (hidden ones included). The library does
  * not keep custom-section text, so saving says so first. */
-export const customSectionTextCount = (finding) => Object.values(finding?.sectionText ?? {}).filter((v) => typeof v?.text === 'string' && v.text.trim()).length;
+/** How many of a finding's own-section and part values hold text (hidden ones too): the library
+ * keeps neither, and says so before saving. */
+export const customSectionTextCount = (finding) => [...Object.values(finding?.sectionText ?? {}),
+  ...Object.values(finding?.partText ?? {}).flatMap((m) => Object.values(m ?? {}))].filter((v) => typeof v?.text === 'string' && v.text.trim()).length;
 
 /** A library entry from a project finding: everything except its id and screenshots.
  * Text is copied as typed; nothing is sanitized or anonymised. */
@@ -209,6 +212,7 @@ export function findingFromEntry(entry, number) {
   f.cwe = entry.cwe ?? '';
   f.vulnerabilityType = entry.vulnerabilityType ?? '';
   f.sectionText = {}; // custom-section text is not kept in the library
+  f.partText = {}; // nor is part text (v10)
   if (entry.references?.length) f.references = entry.references.map((r) => ({ title: r.title, url: r.url }));
   return f;
 }

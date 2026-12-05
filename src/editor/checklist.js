@@ -100,14 +100,20 @@ export function checklist(doc) {
     // v9: the finding's own sections, hidden ones too (they can be shown later).
     const ownTitle = (id) => (p.findingCustomSections ?? []).find((c) => c.id === id)?.title ?? 'own section';
     const own = Object.entries(f.sectionText ?? {});
+    // v10: part text, hidden sections too, labelled "Section › Part".
+    const sectionTitle = (key) => (key.startsWith('fsec-') ? ownTitle(key.slice(5)) : label(key));
+    const partTitle = (key, id) => (p.sectionParts?.[key] ?? []).find((c) => c.id === id)?.title ?? 'sub-section';
+    const partValues = Object.entries(f.partText ?? {}).flatMap(([key, map]) => Object.entries(map ?? {}).map(([id, v]) => [`${sectionTitle(key)} › ${partTitle(key, id)}`, v.text, v.format]));
+    // A part's title prints wherever the part has text, so it is checked as printed text too.
+    const printedTitles = Object.entries(f.partText ?? {}).flatMap(([key, map]) => Object.entries(map ?? {}).filter(([, v]) => v.text.trim()).map(([id]) => [`${sectionTitle(key)} › sub-section name`, partTitle(key, id)]));
     tokenWarning(warnings, where, f.id, [['Title', f.title], ['Vulnerability type', f.vulnerabilityType], ...(f.affectedAssets || []).map((a) => [label('assets'), a]),
       ...['description', 'impact', 'threat', 'recommendation'].map((k) => [label(k), f[k], f.formats?.[k]]), ...(f.details || []).filter((b) => b.type === 'text').map((b) => [label('details'), b.text, b.format]),
       ...refs.map((r) => ['captions', images.get(r.imageId)?.caption]), ...references.flatMap((r) => [[label('references'), r.title], [label('references'), r.url]]),
-      ...own.map(([id, v]) => [ownTitle(id), v.text, v.format])]);
+      ...own.map(([id, v]) => [ownTitle(id), v.text, v.format]), ...partValues, ...printedTitles]);
     const fmt = (k) => f.formats?.[k] ?? 'plain';
     scan(where, f.id, [f.title, f.vulnerabilityType ?? '', ...(f.affectedAssets || []), [f.description, fmt('description')],
       ...(f.details || []).filter((b) => b.type === 'text').map((b) => [b.text, b.format]), [f.impact, fmt('impact')], [f.threat, fmt('threat')], [f.recommendation, fmt('recommendation')],
-      ...refs.map((r) => images.get(r.imageId)?.caption), ...references.flatMap((r) => [r.title, r.url]), ...own.map(([, v]) => [v.text, v.format])]);
+      ...refs.map((r) => images.get(r.imageId)?.caption), ...references.flatMap((r) => [r.title, r.url]), ...own.map(([, v]) => [v.text, v.format]), ...partValues.map(([, text, format]) => [text, format]), ...printedTitles.map(([, t]) => t)]);
     // Duplicates are allowed (rule 18) but are usually a slip.
     const seen = new Set();
     const dup = references.filter((r) => { const k = `${r.title}\n${r.url}`; if (seen.has(k)) return true; seen.add(k); return false; }).length;

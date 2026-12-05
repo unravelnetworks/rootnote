@@ -29,8 +29,9 @@ for (const [engine, port] of [['chrome', 9594], ['firefox', 9694]]) test(`live p
     }
     await b.evaluate(go('Preview report'));
     assert.ok(await b.waitFor("document.querySelectorAll('[data-testid=preview] .pv-page').length > 0", 20000));
-    const full = await b.evaluate(`(() => { const body = [...document.querySelectorAll('[data-testid=preview] .pv-page-body')];
-      return { total: body.length, starts: [...document.querySelectorAll('[data-testid=preview] h1.pv-finding')].map((h) => body.indexOf(h.closest('.pv-page')) + 1) }; })()`);
+    // Numbered as Word numbers pages (PAGE of NUMPAGES): every page, the cover (if any) is page 1.
+    const full = await b.evaluate(`(() => { const pages = [...document.querySelectorAll('[data-testid=preview] .pv-page')];
+      return { total: pages.length, starts: [...document.querySelectorAll('[data-testid=preview] h1.pv-finding')].map((h) => pages.indexOf(h.closest('.pv-page')) + 1) }; })()`);
     for (let i = 0; i < n; i++) {
       const first = full.starts[i], last = full.starts[i + 1] ? full.starts[i + 1] - 1 : full.total;
       assert.ok(live[i].where.includes(`page ${first}${last > first ? `–${last}` : ''} of ${full.total}`), `finding ${i}: live "${live[i].where}", Preview pages ${first}-${last} of ${full.total}`);

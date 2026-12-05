@@ -195,7 +195,7 @@ test('library v5 keeps rich formats; v1-v4 still refuse them; custom-section tex
   const { customSectionTextCount } = await import('../src/app/library.js');
   const f = { id: 'F-001', title: 'T', rating: 'High', cvss: null, affectedAssets: [], description: '**bold**', impact: '', threat: '', recommendation: '',
     formats: { description: 'rich', impact: 'plain', threat: 'plain', recommendation: 'code' }, details: [{ id: 'b1', type: 'text', text: '- a', format: 'rich' }],
-    evidence: [], status: 'open', cwe: '', vulnerabilityType: '', sectionText: { Ca: { text: 'x', format: 'plain' }, Cb: { text: '  ', format: 'rich' } } };
+    evidence: [], status: 'open', cwe: '', vulnerabilityType: '', sectionText: { Ca: { text: 'x', format: 'plain' }, Cb: { text: '  ', format: 'rich' } }, partText: {} };
   const { entry } = entryFromFinding(f);
   assert.equal(entry.formats.description, 'rich');
   assert.equal(entry.details[0].format, 'rich');

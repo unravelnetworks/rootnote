@@ -10,7 +10,7 @@ import { createEmptyProject, defaultFormats, findingId, findingSectionKey } from
 
 const finding = (n, extra = {}) => ({ id: findingId(n), title: `Finding ${n}`, rating: 'High', cvss: null, affectedAssets: [], description: 'D',
   impact: '', threat: '', recommendation: '', formats: defaultFormats(), details: [], evidence: [], references: [], status: 'open',
-  cwe: '', vulnerabilityType: '', sectionText: {}, ...extra });
+  cwe: '', vulnerabilityType: '', sectionText: {}, partText: {}, ...extra });
 
 function project() {
   const d = createEmptyProject(new Date('2026-12-04T00:00:00.000Z'));
