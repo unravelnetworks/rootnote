@@ -9,7 +9,7 @@ import {
   findingId, imageId, resolveFindingPrefix, defaultFormats, screenshotRefs, textBlock, imageBlock, newBlockId, detailsTextLength,
   LIMITS, megabytes, SEVERITIES, SCORING_MODES, LABEL_KEYS_V6, projectFromSettings, SETTINGS_KEPT, SETTINGS_DROPPED,
   CUSTOM_LIMITS, customKey, newCustomSectionId, cweErrors, capUnits, findingSectionKey,
-  PART_SECTIONS, newPartId, partTitleErrors, sectionUse,
+  PART_SECTIONS, newPartId, partTitleErrors, sectionUse, SCHEMA_VERSION,
   FINDING_STATUSES, ENGAGEMENT_STATUSES, REFERENCE_LIMITS, referenceTitleErrors, referenceUrlErrors,
 } from '../app/project.js';
 import { h, icon, confirmDialog, choiceDialog, selectDialog, textDialog, downloadBytes, readFileBytes, setRuntimeStyle } from './dom.js';
@@ -124,6 +124,11 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
   let dirty = false;
   let generation = 0;
   let formatNotice = false; // the first save of a converted project says older versions cannot open it
+  // What saving writes, and the newest versions that cannot open it. Update both version names
+  // whenever SCHEMA_VERSION or LIBRARY_VERSION changes (project format 10 came with 0.7.0,
+  // library format 5 with 0.6.0).
+  const PROJECT_FORMAT_NOTE = `project format ${SCHEMA_VERSION}, which Rootnote 0.6.x and earlier cannot open`;
+  const LIBRARY_FORMAT_NOTE = `library format ${LIBRARY_VERSION}, which Rootnote 0.5.x and earlier cannot open`;
   let revision = 0;
   let exporting = false;
   let opening = false;
@@ -1726,7 +1731,10 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const targets = partKeys().flatMap((key) => [{ key, part: null, label: partSectionName(key) }, ...partsOf(key).map((c) => ({ key, part: c.id, label: `${partSectionName(key)} › ${c.title}` }))]);
     const options = targets.map((t, i) => { const v = targetValue(t); const empty = !v.text;
       return { value: String(i), label: `${t.label} (${empty ? 'empty' : fmtName[v.format]})${sectionConfig('finding', t.key)?.enabled === false ? ' · hidden in the report' : ''}` }; });
-    const choice = await selectDialog('Move this block\'s text into a section or part. It is added after any text already there; the block is removed.', 'Section', options, 'Move', 'move-section');
+    // The list holds only sections the report has; say where Result, Steps to reproduce and the
+    // like come from (tester feedback on 0.7.0).
+    const addHint = ' For a section that is not listed, such as Result or Steps to reproduce, add it first in Sections & scoring under Your own finding sections.';
+    const choice = await selectDialog(`Move this block's text into a section or part. It is added after any text already there; the block is removed.${addHint}`, 'Section', options, 'Move', 'move-section');
     if (choice === null) return;
     const t = targets[Number(choice)];
     const stale = () => gen !== generation || rev !== revision || findingById(f.id) !== f || !(f.details ?? []).includes(b)
@@ -3134,7 +3142,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     libraryHandle = null;
     libraryGen++;
     libraryLinks.clear();
-    say(`Opened the finding library "${file.name}" (${library.entries.length} entr${library.entries.length === 1 ? 'y' : 'ies'}).${r.openedVersion < LIBRARY_VERSION ? ' It is from an older version. Saving writes library format 4, which Rootnote 0.1.x cannot open; keep your original file or save a copy.' : ''}`);
+    say(`Opened the finding library "${file.name}" (${library.entries.length} entr${library.entries.length === 1 ? 'y' : 'ies'}).${r.openedVersion < LIBRARY_VERSION ? ` It is from an older version. Saving writes ${LIBRARY_FORMAT_NOTE}; keep your original file or save a copy.` : ''}`);
     renderNav();
     if (view === 'library') renderMain();
   }
@@ -3667,7 +3675,7 @@ ${e.title}`.toLowerCase().includes(q));
   function takeFormatNotice() {
     if (!formatNotice) return '';
     formatNotice = false;
-    return ' It was saved in project format 8, which Rootnote 0.2.x and earlier cannot open.';
+    return ` It was saved in ${PROJECT_FORMAT_NOTE}.`;
   }
 
   // savedBytes() relies on every toISOString() having the placeholder's length (years 0-9999).
@@ -4080,8 +4088,8 @@ Third-party software notices
     // Screenshots that still carried hidden data were cleaned on open; saving keeps the clean copy.
     const cleaned = cleanedNote(result.cleanedImages);
     if (cleaned) markDirty();
-    if (result.overBudgetBytes > 0) say(`Opened "${file.name}" (${counts}) and converted it from an older version. It is over the ${CAP} limit, so it cannot be saved as it is. Remove a screenshot you no longer need, or split the engagement into two reports. When it does save, it is written as project format 8, which Rootnote 0.2.x and earlier cannot open.${cleaned}`, 'error');
-    else if (result.migratedFrom) say(`Opened "${file.name}" (${counts}). Converted from an older version, so it now allows up to ${LIMITS.findings} findings and ${LIMITS.evidence} screenshots. Saving writes project format 8, which Rootnote 0.2.x and earlier cannot open. Keep your original file if you still need it.${cleaned}`);
+    if (result.overBudgetBytes > 0) say(`Opened "${file.name}" (${counts}) and converted it from an older version. It is over the ${CAP} limit, so it cannot be saved as it is. Remove a screenshot you no longer need, or split the engagement into two reports. When it does save, it is written as ${PROJECT_FORMAT_NOTE}.${cleaned}`, 'error');
+    else if (result.migratedFrom) say(`Opened "${file.name}" (${counts}). Converted from an older version, so it now allows up to ${LIMITS.findings} findings and ${LIMITS.evidence} screenshots. Saving writes ${PROJECT_FORMAT_NOTE}. Keep your original file if you still need it.${cleaned}`);
     else say(`Opened "${file.name}" (${counts}).${cleaned}`, 'info', { fade: !cleaned });
     if (repaired) {
       markDirty();

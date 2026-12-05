@@ -66,7 +66,7 @@ Under **Parts and starter text** you can also give a section and its parts start
 
 - **Code** blocks keep requests, responses and commands exactly as typed.
 - Each block's **⋯** menu moves it, changes its format, or removes it.
-- **Move to section…** in a text block's **⋯** menu moves its text into a section or part, for example steps you typed here before you had a **Steps to reproduce** section. An empty section or part takes the block's format; otherwise the formats must match. You can undo the move. This move is unavailable while a converted project is in over-budget recovery.
+- **Move to section…** in a text block's **⋯** menu moves its text into a section or part, for example steps you typed here before you had a **Steps to reproduce** section. Add such a section first under **Your own finding sections**; the move lists only sections the report has. An empty section or part takes the block's format; otherwise the formats must match. You can undo the move. This move is unavailable while a converted project is in over-budget recovery.
 - **Copy layout from…** in a finding's **⋯** menu, on a finding with an empty Additional details, copies the other finding's text and code blocks as empty blocks, preserving their order and formats. Screenshot blocks are skipped; no text or screenshots are copied.
 - You can also paste a screenshot (Ctrl+V) or drop image files onto the finding.
 
