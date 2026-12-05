@@ -748,10 +748,10 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
   function sectionRefusal(f, key, before, after) {
     if (after <= before) return null;
     const used = sectionUse(f, key) - before + after;
-    if (used > LIMITS.text) return `Not added: ${partSectionName(key)} and its parts can hold ${LIMITS.text.toLocaleString('en')} characters together in a finding (${(sectionUse(f, key) - before).toLocaleString('en')} are in use).`;
+    if (used > LIMITS.text) return `Not added: ${partSectionName(key)} and its sub-sections can hold ${LIMITS.text.toLocaleString('en')} characters together in a finding (${(sectionUse(f, key) - before).toLocaleString('en')} are in use).`;
     if (key.startsWith('fsec-')) {
       const own = partKeys().filter((k) => k.startsWith('fsec-')).reduce((n, k) => n + sectionUse(f, k), 0) - before + after;
-      if (own > LIMITS.sectionTextPerFinding) return `Not added: this finding's own sections and their parts can hold ${LIMITS.sectionTextPerFinding.toLocaleString('en')} characters together.`;
+      if (own > LIMITS.sectionTextPerFinding) return `Not added: this finding's own sections and their sub-sections can hold ${LIMITS.sectionTextPerFinding.toLocaleString('en')} characters together.`;
     }
     return null;
   }
@@ -1042,12 +1042,13 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       input?.focus();
       input?.select();
     };
-    return card('Your own finding sections', h('div', { class: 'field', 'data-testid': 'finding-sections-add' },
-      h('p', { class: 'hint' }, 'Sections every finding gets, such as a result or a root cause. Each finding fills in its own text; a section left empty is not printed in that finding. Rename, reorder or hide them in the list below.'),
+    return h('div', { class: 'field', 'data-testid': 'finding-sections-add' },
+      h('h3', {}, 'Your own finding sections'),
+      h('p', { class: 'hint' }, 'Sections every finding gets, such as a result or a root cause. Each finding fills in its own text; a section left empty is not printed in that finding. Rename, reorder or hide them in the list of finding sections.'),
       h('div', { class: 'row wrap' },
         ...FINDING_SECTION_PRESETS.map((t) => h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'finding-section-preset', onclick: () => add(t) }, `Add "${t}"`)),
         h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'finding-section-add', onclick: () => add('New section') }, 'Add a section')),
-      full ? h('span', { class: 'hint' }, `Limit of ${LIMITS.findingSections} sections.`) : null));
+      full ? h('span', { class: 'hint' }, `Limit of ${LIMITS.findingSections} sections.`) : null);
   }
   /** Deletes a finding custom section with its text in every finding, after saying how many
    * findings hold text in it. One Undo restores the section, its place and every text. */
@@ -1133,13 +1134,12 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
         const t = capUnits(sanitizeLine(e.target.value), CUSTOM_LIMITS.title).trim();
         const prev = c.title;
         if (!t || t === prev || partTitleErrors(t).length) return;
-        if (partsOf(key).some((x) => x !== c && x.title.toLowerCase() === t.toLowerCase())) { say(`This section already has a part called "${t}".`, 'error'); return; }
+        if (partsOf(key).some((x) => x !== c && x.title.toLowerCase() === t.toLowerCase())) { say(`This section already has a sub-section called "${t}".`, 'error'); return; }
         if (!change(() => { c.title = t; }, () => { c.title = prev; })) e.target.value = prev;
       },
       onblur: (e) => { e.target.value = c.title; },
     });
   }
-  const IMPACT_PRESETS = ['Demonstrated impact', 'Potential impact', 'What was not confirmed'];
   /** Adds a part to section `key` (a free name that is not taken). */
   function addPart(key, title, after) {
     const p = doc.project;
@@ -1161,13 +1161,13 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const rev = revision;
     const p = doc.project;
     const changed = () => gen !== generation || rev !== revision || doc.project !== p || !partsOf(key).includes(c);
-    const STALE = `The part "${c.title}" was not deleted: the project changed while the question was open.`;
+    const STALE = `The sub-section "${c.title}" was not deleted: the project changed while the question was open.`;
     const holding = doc.findings.filter((f) => /\S/.test(f.partText?.[key]?.[c.id]?.text ?? '')).length;
-    const offer = await confirmRemoval(holding > 0, `Delete the part "${c.title}" and its text in ${holding} finding${holding === 1 ? '' : 's'}?`, 'Delete part');
+    const offer = await confirmRemoval(holding > 0, `Delete the sub-section "${c.title}" and its text in ${holding} finding${holding === 1 ? '' : 's'}?`, 'Delete sub-section');
     if (offer === null) return;
     if (changed()) { say(STALE, 'error'); return; }
     if (holding > 0 && offer) {
-      if (!await confirmDialog(`Delete the part "${c.title}"? ${holding} finding${holding === 1 ? ' has' : 's have'} text in it. You can undo this right after.`, 'Delete part')) return;
+      if (!await confirmDialog(`Delete the sub-section "${c.title}"? ${holding} finding${holding === 1 ? ' has' : 's have'} text in it. You can undo this right after.`, 'Delete sub-section')) return;
       if (changed()) { say(STALE, 'error'); return; }
     }
     const list = p.sectionParts[key];
@@ -1183,11 +1183,11 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     markDirty();
     after();
     if (!offer) return;
-    offerUndo(`Deleted the part "${short(def.title)}".`, () => {
+    offerUndo(`Deleted the sub-section "${short(def.title)}".`, () => {
       const q = doc.project;
       if (!partKeys().includes(key)) return 'its section no longer exists.';
-      if (partsOf(key).some((x) => x.id === def.id || x.title.toLowerCase() === def.title.toLowerCase())) return 'a part with that name exists.';
-      if (partsOf(key).length >= LIMITS.partsPerSection || Object.values(q.sectionParts).reduce((n, l) => n + l.length, 0) >= LIMITS.parts) return 'the section or report has no room for another part.';
+      if (partsOf(key).some((x) => x.id === def.id || x.title.toLowerCase() === def.title.toLowerCase())) return 'a sub-section with that name exists.';
+      if (partsOf(key).length >= LIMITS.partsPerSection || Object.values(q.sectionParts).reduce((n, l) => n + l.length, 0) >= LIMITS.parts) return 'the section or report has no room for another sub-section.';
       if (texts.some(([fid]) => !doc.findings.some((f) => f.id === fid))) return 'findings that held its text were removed since.';
       for (const [fid, v] of texts) { const f = findingById(fid); const why = sectionRefusal(f, key, 0, v.text.length); if (why) return why.replace(/^Not added: /, ''); }
       const created = !q.sectionParts[key];
@@ -1217,8 +1217,8 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const len = (x) => x?.text.length ?? 0;
     const section = len(t.opening) + Object.values(t.parts ?? {}).reduce((n, x) => n + len(x), 0) - len(prev) + next.text.length;
     const all = Object.values(p.sectionTemplates).reduce((n, x) => n + len(x.opening) + Object.values(x.parts ?? {}).reduce((m, y) => m + len(y), 0), 0) - len(prev) + next.text.length;
-    if (next.text.length > len(prev) && section > LIMITS.templateValue) { say(`Not added: starter text for ${partSectionName(key)} can be ${LIMITS.templateValue.toLocaleString('en')} characters, opening text and parts together.`, 'error'); return false; }
-    if (next.text.length > len(prev) && all > LIMITS.templatesTotal) { say(`Not added: starter text can be ${LIMITS.templatesTotal.toLocaleString('en')} characters in all.`, 'error'); return false; }
+    if (next.text.length > len(prev) && section > LIMITS.templateValue) { say(`Not added: starting text for ${partSectionName(key)} can be ${LIMITS.templateValue.toLocaleString('en')} characters, opening text and sub-sections together.`, 'error'); return false; }
+    if (next.text.length > len(prev) && all > LIMITS.templatesTotal) { say(`Not added: starting text can be ${LIMITS.templatesTotal.toLocaleString('en')} characters in all.`, 'error'); return false; }
     const created = !p.sectionTemplates[key], pcreated = partId && !t.parts;
     const before = savedBytes();
     if (created) p.sectionTemplates[key] = t;
@@ -1241,29 +1241,42 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       const has = !!(t?.opening?.text || Object.values(t?.parts ?? {}).some((x) => x.text));
       const all = Object.values(doc.project.sectionParts).reduce((n, l) => n + l.length, 0);
       const full = list.length >= LIMITS.partsPerSection || all >= LIMITS.parts;
-      const summary = `${list.length ? count(list.length, 'part') : 'No parts'}${has ? ' · starter text' : ''}${sectionConfig('finding', key)?.enabled === false ? ' · hidden in the report' : ''}`;
+      const summary = `${list.length ? count(list.length, 'sub-section') : 'No sub-sections'}${has ? ' · starting text' : ''}${sectionConfig('finding', key)?.enabled === false ? ' · hidden in the report' : ''}`;
       return disclose(`parts-${key}`, partSectionName(key), summary,
         h('ol', { class: 'sections', 'data-testid': `parts-${key}` }, ...list.map((c, k) => h('li', { class: 'row' },
-          partTitleInput(key, c, { 'aria-label': `Name of part ${k + 1} of ${partSectionName(key)}`, 'data-testid': `part-title-${c.id}` }),
+          partTitleInput(key, c, { 'aria-label': `Name of sub-section ${k + 1} of ${partSectionName(key)}`, 'data-testid': `part-title-${c.id}` }),
           h('span', { class: 'spacer' }),
           ...moveButtons(list, k, c.title, redraw),
-          h('button', { type: 'button', class: 'ghost small-btn', 'data-testid': 'part-remove', 'aria-label': `Delete part ${c.title}`, onclick: () => removePart(key, c, redraw) }, 'Delete')))),
+          h('button', { type: 'button', class: 'ghost small-btn', 'data-testid': 'part-remove', 'aria-label': `Delete sub-section ${c.title}`, onclick: () => removePart(key, c, redraw) }, 'Delete')))),
         h('div', { class: 'row wrap' },
-          ...(key === 'impact' ? IMPACT_PRESETS.filter((n) => !list.some((x) => x.title.toLowerCase() === n.toLowerCase()))
-            .map((n) => h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'part-preset', onclick: () => addPart(key, n, redraw) }, `Add "${n}"`)) : []),
-          h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'part-add', onclick: () => addPart(key, 'New part', redraw) }, 'Add a part'),
-          full ? h('span', { class: 'hint' }, `Limit of ${LIMITS.partsPerSection} parts per section and ${LIMITS.parts} in the report.`) : null),
-        h('h3', { class: 'starter-head' }, 'Starter text'),
-        h('p', { class: 'hint' }, 'New blank findings start with this text. Findings from the library are not changed, and editing it later never changes existing findings. It can name a client: New from settings does not copy it.'),
+          h('button', { type: 'button', class: 'secondary', disabled: full, 'data-testid': 'part-add', onclick: () => addPart(key, 'New sub-section', redraw) }, 'Add a sub-section'),
+          full ? h('span', { class: 'hint' }, `Limit of ${LIMITS.partsPerSection} sub-sections per section and ${LIMITS.parts} in the report.`) : null),
+        h('h3', { class: 'starter-head' }, 'Starting text for new blank findings'),
+        h('p', { class: 'hint' }, 'A new blank finding starts with this text. Findings from the library are not changed, and editing it later never changes existing findings. It can name a client: New from settings does not copy it.'),
         valueBox(list.length ? 'Opening text' : partSectionName(key), () => doc.project.sectionTemplates[key]?.opening ?? { text: '', format: 'plain' }, (next) => putTemplate(key, null, next), `starter-${key}`, fitAll),
         ...list.map((c) => valueBox(c.title, () => doc.project.sectionTemplates[key]?.parts?.[c.id] ?? { text: '', format: 'plain' }, (next) => putTemplate(key, c.id, next), `starter-${c.id}`, fitAll)));
     }));
     const redrawCard = redraw;
     redraw = () => { redrawCard(); fitAll(); };
     redraw();
-    return card('Parts and starter text', h('div', { class: 'field' },
-      h('p', { class: 'hint' }, 'Split a section into parts, such as Impact into Demonstrated impact and Potential impact. Every finding gets one box per part; an empty part is not printed. Any text the section already has stays above its parts.'),
-      box));
+    return h('div', { class: 'field' },
+      h('h3', {}, 'Sub-sections and starting text'),
+      h('p', { class: 'hint' }, 'Split a section into named sub-sections. Every finding gets one box per sub-section; an empty one is not printed. Any text the section already has stays above its sub-sections.'),
+      box);
+  }
+  /** Whether this report already uses the optional finding structure (own finding sections,
+   * sub-sections or starting text); its controls then show without asking. */
+  const structureUsed = () => doc.project.findingCustomSections.length > 0
+    || Object.values(doc.project.sectionParts).some((l) => l.length) || Object.keys(doc.project.sectionTemplates).length > 0;
+  /** The optional finding structure behind one collapsed entry (owner rule: invisible until
+   * chosen). It opens by itself when the report already uses it; opening it changes nothing. */
+  function structureEntry() {
+    if (structureUsed()) disclosed.add('structure');
+    const own = doc.project.findingCustomSections.length;
+    const subs = Object.values(doc.project.sectionParts).reduce((n, l) => n + l.length, 0);
+    const summary = own || subs ? [own ? count(own, 'own section') : '', subs ? count(subs, 'sub-section') : ''].filter(Boolean).join(' · ') : 'Your own sections, sub-sections and starting text';
+    return h('div', { class: 'xcard', 'data-testid': 'structure-entry' },
+      disclose('structure', 'Customize finding structure', summary, findingSectionsAdd(), partsCard()));
   }
 
   /** A labelled group of settings that opens on request and stays open across redraws. */
@@ -1520,9 +1533,8 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
         checkbox(p.classificationDisplay, 'summaryColumn', 'Add a classification column to the findings summary'),
         h('span', { class: 'hint' }, 'Your own entries, printed as typed. Empty values are left out. They do not change the rating or status counts.'))),
       sectionList('report', 'Report sections (in order)'),
-      findingSectionsAdd(),
       sectionList('finding', 'Sections of each finding (in order)'),
-      partsCard(),
+      structureEntry(),
       disclose('labels', 'Rename the words the report uses', 'Headings, captions, cover and footer words',
         h('div', { class: 'grid2', 'data-testid': 'labels' }, ...LABEL_KEYS_V6.map((k) => field(LABEL_TEXT[k], labelInput(p.labels, k, { 'data-key': k }))))));
   }
@@ -1684,17 +1696,17 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     // Tried on a copy first: with nothing to fill, or too much, the finding is not touched.
     const trial = structuredClone(f);
     const n = applyStarterText(trial);
-    if (!n) { say('No empty box here has starter text.', 'info', { fade: true }); return; }
+    if (!n) { say('No empty box here has starting text.', 'info', { fade: true }); return; }
     if (partKeys().some((k) => sectionUse(trial, k) > LIMITS.text)
       || partKeys().filter((k) => k.startsWith('fsec-')).reduce((m, k) => m + sectionUse(trial, k), 0) > LIMITS.sectionTextPerFinding) {
-      say('Not filled: the starter text would not fit in this finding\'s sections.', 'error');
+      say('Not filled: the starting text would not fit in this finding\'s sections.', 'error');
       return;
     }
     if (!change(() => applyStarterText(f), () => restore(before))) return;
     const after = { sectionText: structuredClone(f.sectionText), partText: structuredClone(f.partText),
       text: Object.fromEntries(PART_SECTIONS.map((k) => [k, f[k]])), formats: { ...f.formats } };
     renderMain();
-    offerUndo(`Filled ${count(n, 'box', 'boxes')} from starter text.`, () => {
+    offerUndo(`Filled ${count(n, 'box', 'boxes')} from starting text.`, () => {
       if (findingById(f.id) !== f) return 'the finding no longer exists.';
       return change(() => restore(before), () => restore(after)) || BUDGET_REASON;
     }, () => renderMain(), null);
@@ -1736,7 +1748,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     // The list holds only sections the report has; say where Result, Steps to reproduce and the
     // like come from (tester feedback on 0.7.0).
     const addHint = ' For a section that is not listed, such as Result or Steps to reproduce, add it first in Sections & scoring under Your own finding sections.';
-    const choice = await selectDialog(`Move this block's text into a section or part. It is added after any text already there; the block is removed.${addHint}`, 'Section', options, 'Move', 'move-section');
+    const choice = await selectDialog(`Move this block's text into a section or sub-section. It is added after any text already there; the block is removed.${addHint}`, 'Section', options, 'Move', 'move-section');
     if (choice === null) return;
     const t = targets[Number(choice)];
     const stale = () => gen !== generation || rev !== revision || findingById(f.id) !== f || !(f.details ?? []).includes(b)
@@ -2390,7 +2402,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
               ...(b.format !== 'rich' ? [['Change to formatted text', () => { if (setField(b, 'format', 'rich')) { redrawAll(); details.querySelector(`[data-block="${b.id}"] textarea`)?.focus(); } }, { 'data-testid': 'block-to-rich' }]] : []),
               [b.format === 'plain' ? 'Change to code (exactly as typed)' : 'Change to plain text', () => { if (setField(b, 'format', b.format === 'plain' ? 'code' : 'plain')) { redrawAll(); details.querySelector(`[data-block="${b.id}"] textarea`)?.focus(); } }, { 'data-testid': 'block-format' }],
               doc.findings.length > 1 ? ['Move to another finding…', () => moveToFinding(f, { from: 'details', block: b }, redrawAll), { 'data-testid': 'move-finding-open' }] : null,
-              ['Move to section…', () => moveToSection(f, b, redrawAll), { 'data-testid': 'move-section-open' }]],
+              structureUsed() ? ['Move to section…', () => moveToSection(f, b, redrawAll), { 'data-testid': 'move-section-open' }] : null],
               remove))) : null,
         area);
       return b ? sortable(el, f.details, k, 'text block', redrawAll) : el;
@@ -2499,8 +2511,8 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
         menuOf(`More actions for ${displayId(f)}`, 'finding-menu', [
           ['Copy as text', () => copyFindingDialog(f), { 'data-testid': 'copy-finding' }],
           ['Save to library', () => saveToLibrary(f), { 'data-testid': 'save-to-library' }],
-          Object.keys(doc.project.sectionTemplates).length ? ['Fill empty boxes from starter text', () => fillFromStarter(f), { 'data-testid': 'fill-starter' }] : null,
-          !blocksOf(f).length && doc.findings.length > 1 ? ['Copy layout from…', () => copyLayout(f), { 'data-testid': 'copy-layout-open' }] : null,
+          Object.keys(doc.project.sectionTemplates).length ? ['Fill empty boxes from starting text', () => fillFromStarter(f), { 'data-testid': 'fill-starter' }] : null,
+          structureUsed() && !blocksOf(f).length && doc.findings.length > 1 ? ['Copy layout from…', () => copyLayout(f), { 'data-testid': 'copy-layout-open' }] : null,
           i > 0 ? ['Move up', () => moveFinding(f, -1), { 'aria-label': 'Move finding up' }] : null,
           i < doc.findings.length - 1 ? ['Move down', () => moveFinding(f, 1), { 'aria-label': 'Move finding down' }] : null,
           ['Delete', () => deleteFinding(f), { class: 'menu-item danger-item' }]])),
@@ -2963,7 +2975,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const existing = linked && library.entries.find((e) => e.id === linked);
     // The library keeps a finding's own fields, not the report's custom sections: said before saving.
     const customCount = customSectionTextCount(f);
-    const customNote = customCount ? ` Its text in ${customCount} of your own sections or parts is not saved: the library keeps only the finding's standard fields.` : '';
+    const customNote = customCount ? ` Its text in ${customCount} of your own sections or sub-sections is not saved: the library keeps only the finding's standard fields.` : '';
     let id;
     if (!existing && customCount) {
       if (!await confirmDialog(`Save "${f.title || '(untitled)'}" to the library?${customNote}`, 'Save to library')) return;

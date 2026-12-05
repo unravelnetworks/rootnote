@@ -34,17 +34,32 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
     }
 
     let ids;
-    await t.test('Impact presets add three parts; nothing is stored in findings yet', async () => {
+    await t.test('a classic report shows one collapsed structure entry, no part presets and no structure menu items', async () => {
       await b.evaluate(nav('Sections & scoring'));
-      assert.ok(await b.waitFor("!!document.querySelector('[data-testid=disclose-parts-impact]')"));
+      assert.ok(await b.waitFor("!!document.querySelector('[data-testid=disclose-structure]')"));
+      assert.equal(await b.evaluate("document.querySelector('[data-testid=disclose-structure]').open"), false, 'collapsed until chosen');
+      assert.equal(await b.evaluate("document.querySelectorAll('[data-testid=part-preset], [data-testid=finding-section-preset]').length > 0 && !!document.querySelector('[data-testid=part-preset]')"), false, 'no sub-section presets');
+      await b.evaluate(openFinding(0));
+      assert.ok(await b.waitFor("!!document.querySelector('[data-testid=finding-menu]')", 10000));
+      assert.equal(await b.evaluate("!!document.querySelector('[data-testid=finding-menu] [data-testid=copy-layout-open]')"), false, 'no Copy layout before the structure is used');
+      const before = JSON.stringify(await s());
+      await b.evaluate(nav('Sections & scoring'));
+      assert.ok(await b.waitFor("!!document.querySelector('[data-testid=disclose-structure]')"));
+      await b.evaluate("document.querySelector('[data-testid=disclose-structure]').open = true");
+      assert.equal(JSON.stringify(await s()), before, 'opening the entry changes nothing');
+    });
+
+    await t.test('Add a sub-section adds blank, uniquely named sub-sections; nothing is stored in findings yet', async () => {
       await b.evaluate("document.querySelector('[data-testid=disclose-parts-impact]').open = true");
-      for (let i = 0; i < 3; i++) await b.evaluate("document.querySelector('[data-testid=disclose-parts-impact] [data-testid=part-preset]').click()");
-      const p = (await s()).project;
-      assert.deepEqual(p.sectionParts.impact.map((x) => x.title), ['Demonstrated impact', 'Potential impact', 'What was not confirmed']);
+      for (let i = 0; i < 3; i++) await b.evaluate("document.querySelector('[data-testid=disclose-parts-impact] [data-testid=part-add]').click()");
+      let p = (await s()).project;
+      assert.deepEqual(p.sectionParts.impact.map((x) => x.title), ['New sub-section', 'New sub-section 2', 'New sub-section 3']);
       ids = p.sectionParts.impact.map((x) => x.id);
       for (const id of ids) assert.match(id, /^P[0-9a-f]{23}$/);
+      for (const [k, t] of ['Demonstrated impact', 'Potential impact', 'What was not confirmed'].entries()) await b.evaluate(type(`[data-testid="part-title-${ids[k]}"]`, t));
+      p = (await s()).project;
+      assert.deepEqual(p.sectionParts.impact.map((x) => x.title), ['Demonstrated impact', 'Potential impact', 'What was not confirmed']);
       assert.deepEqual((await s()).findings.map((f) => f.partText), [{}, {}]);
-      assert.equal(await b.evaluate("document.querySelectorAll('[data-testid=disclose-parts-impact] [data-testid=part-preset]').length"), 0, 'used presets are not offered again');
     });
 
     await t.test('renaming refuses a name another part of the section has', async () => {
@@ -82,7 +97,7 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
       assert.equal((await s()).findings[0].impact.length, 19900);
       await b.evaluate(type(`[data-testid="part-${ids[2]}-text"]`, 'y'.repeat(100)));
       assert.equal((await s()).findings[0].partText.impact[ids[2]], undefined, 'refused: over the section limit');
-      assert.ok(await b.waitFor("/and its parts can hold 20,000 characters/.test(document.body.textContent)", 5000));
+      assert.ok(await b.waitFor("/and its sub-sections can hold 20,000 characters/.test(document.body.textContent)", 5000));
       await b.evaluate(type('[data-testid=impact]', 'Overall high.'));
     });
 
@@ -171,7 +186,7 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
       assert.ok(await b.waitFor("!document.querySelector('[data-testid=undo-bar]').hidden", 10000));
       const before = JSON.stringify(await s());
       await b.evaluate(menu('fill-starter'));
-      assert.ok(await b.waitFor("/No empty box here has starter text/.test(document.body.textContent)", 10000));
+      assert.ok(await b.waitFor("/No empty box here has starting text/.test(document.body.textContent)", 10000));
       assert.equal(JSON.stringify(await s()), before, 'nothing changed');
       assert.equal(await b.evaluate("document.querySelector('[data-testid=undo-bar]').hidden"), false, 'the earlier Undo is still offered');
       await b.evaluate("document.querySelector('[data-testid=undo]').click()");
@@ -207,7 +222,7 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
 
     await t.test('the library notice counts part text that is not kept', async () => {
       await b.evaluate(menu('save-to-library'));
-      assert.ok(await b.waitFor("/of your own sections or parts is not saved/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
+      assert.ok(await b.waitFor("/of your own sections or sub-sections is not saved/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
       await b.evaluate("document.querySelector('dialog.confirm button.secondary').click()");
     });
 

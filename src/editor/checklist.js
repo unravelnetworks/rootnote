@@ -102,10 +102,10 @@ export function checklist(doc) {
     const own = Object.entries(f.sectionText ?? {});
     // v10: part text, hidden sections too, labelled "Section › Part".
     const sectionTitle = (key) => (key.startsWith('fsec-') ? ownTitle(key.slice(5)) : label(key));
-    const partTitle = (key, id) => (p.sectionParts?.[key] ?? []).find((c) => c.id === id)?.title ?? 'part';
+    const partTitle = (key, id) => (p.sectionParts?.[key] ?? []).find((c) => c.id === id)?.title ?? 'sub-section';
     const partValues = Object.entries(f.partText ?? {}).flatMap(([key, map]) => Object.entries(map ?? {}).map(([id, v]) => [`${sectionTitle(key)} › ${partTitle(key, id)}`, v.text, v.format]));
     // A part's title prints wherever the part has text, so it is checked as printed text too.
-    const printedTitles = Object.entries(f.partText ?? {}).flatMap(([key, map]) => Object.entries(map ?? {}).filter(([, v]) => v.text.trim()).map(([id]) => [`${sectionTitle(key)} › part name`, partTitle(key, id)]));
+    const printedTitles = Object.entries(f.partText ?? {}).flatMap(([key, map]) => Object.entries(map ?? {}).filter(([, v]) => v.text.trim()).map(([id]) => [`${sectionTitle(key)} › sub-section name`, partTitle(key, id)]));
     tokenWarning(warnings, where, f.id, [['Title', f.title], ['Vulnerability type', f.vulnerabilityType], ...(f.affectedAssets || []).map((a) => [label('assets'), a]),
       ...['description', 'impact', 'threat', 'recommendation'].map((k) => [label(k), f[k], f.formats?.[k]]), ...(f.details || []).filter((b) => b.type === 'text').map((b) => [label('details'), b.text, b.format]),
       ...refs.map((r) => ['captions', images.get(r.imageId)?.caption]), ...references.flatMap((r) => [[label('references'), r.title], [label('references'), r.url]]),
