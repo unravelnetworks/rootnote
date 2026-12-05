@@ -142,8 +142,8 @@ await writeFile(out + 'index.html', page('/', 'Rootnote: screenshots and notes t
     <p class="kicker">Free · open source · one HTML file · works offline</p>
     <h1>From screenshots and notes to an editable Word pentest report.</h1>
     <p class="lede">Paste your evidence between the steps, black out what must not leave, and export a clean .docx you finish in Word. No install, no account, no server: your findings stay on your computer.</p>
-    <p class="actions"><a class="btn" href="/app/">Open Rootnote online</a> ${dl}${sampleName ? ` <a class="btn quiet" href="/download/${sampleName}">Download the sample report (.docx)</a>` : ''}</p>
-    ${sampleName ? `<p class="sample-line">A fictional sample report, scored with CVSS 3.1. Also available <a href="/download/${sample40Name}">scored with CVSS 4.0</a>. <a href="#sample-pages">See its pages</a>.</p>` : ''}
+    <p class="actions"><a class="btn" href="/app/">Open Rootnote online</a> ${dl}${sampleName ? ` <a class="btn quiet docx" href="/download/${sampleName}">Download the sample report (.docx)</a> <a class="btn quiet pages-link" href="#sample-pages">Look inside the sample report</a>` : ''}</p>
+    ${sampleName ? `<p class="sample-line">A fictional sample report, scored with CVSS 3.1. Also available <a href="/download/${sample40Name}">scored with CVSS 4.0</a>. <a href="#sample-pages">Look inside the sample report</a>.</p>` : ''}
     <p class="device">Writing a report works best on a computer. On a phone you can explore the app and the sample report.</p>
     <p><a href="https://youtu.be/IXkaaV7fJSE">Watch the demo on YouTube</a> (an edited walkthrough of the fictional sample).</p>
     ${fp}
