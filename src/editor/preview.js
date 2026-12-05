@@ -250,10 +250,12 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
   }
 
   // ---- running footer: logos above; prefix left and Page X of Y right, over a rule ----
+  // Numbered as Word numbers them (PAGE of NUMPAGES, since 0.5.4): the cover is page 1.
+  const cover = !only && plan.cover.enabled ? 1 : 0;
   bodyPages.forEach(({ footer }, k) => {
     if (plan.running.footerLogos.length) footer.append(logoRow(plan.running.footerLogos));
     footer.append(h('div', { class: 'pv-running pv-running-footer' }, h('span', {}, plan.running.footerPrefix),
-      only && only.bodyOffset == null ? h('span', {}) : h('span', {}, `${plan.labels.page} ${k + 1 + (only?.bodyOffset ?? 0)} ${plan.labels.pageOf} ${only ? only.bodyTotal : bodyPages.length}`)));
+      only && only.bodyOffset == null ? h('span', {}) : h('span', {}, `${plan.labels.page} ${k + 1 + cover + (only?.bodyOffset ?? 0)} ${plan.labels.pageOf} ${only ? only.bodyTotal : bodyPages.length + cover}`)));
   });
   return { bodyPages: bodyPages.length, coverPage: plan.cover.enabled };
 }

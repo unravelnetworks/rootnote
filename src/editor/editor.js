@@ -560,7 +560,9 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
   function pageNumbers(plan, k, own) {
     const front = getFront(plan);
     if (front === undefined) return null;
-    let before = front, total = front + own;
+    // As Word numbers pages (PAGE of NUMPAGES): the cover, when there is one, is page 1.
+    const cover = plan.cover.enabled ? 1 : 0;
+    let before = front + cover, total = front + own + cover;
     for (let j = 0; j < plan.findings.length; j++) {
       if (j === k) continue;
       const n = getCount(plan, j);
@@ -634,7 +636,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     host.querySelectorAll('[id^=pv-]').forEach((e) => e.removeAttribute('id')); // ids belong to the full Preview
     host.querySelectorAll('a.pv-link').forEach((a) => { a.removeAttribute('href'); a.onclick = null; });
     const width = host.querySelector('.pv-page')?.getBoundingClientRect().width || 1;
-    // Numbered as the report's footer numbers them: body pages only, not the cover.
+    // Numbered as the report's footer numbers them: the cover counts as page 1.
     const first = (numbers?.before ?? 0) + 1, last = first + own - 1;
     where.textContent = numbers
       ? `· ${doc.project.paperSize} · page ${first}${last > first ? `–${last}` : ''} of ${numbers.total}`
