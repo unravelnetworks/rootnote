@@ -18,7 +18,7 @@ import { STARTER_LIBRARY, countPrompts } from '../app/starter-library.js';
 import { countNameTokens, fillEntry, nameFields, findName, defaultTicks, replaceMatches, REVERSE_MAX } from '../app/name-tokens.js';
 import { importImageBytes, imageFilesFrom, imageTooLarge } from './images.js';
 import { editImage } from './redact.js';
-import { scanHandle, scanFileList, projectSummary, planBatch, folderNameProblem } from './engagements.js';
+import { scanHandle, scanFileList, projectSummary, formatNote, planBatch, folderNameProblem } from './engagements.js';
 import { findingsCsv } from '../app/csv.js';
 import { checklist } from './checklist.js';
 import { canPickSaveLocation, pickSaveFile, writeToHandle, saveErrorText, sha256Hex, FileChangedError } from './save.js';
@@ -3592,7 +3592,9 @@ ${e.title}`.toLowerCase().includes(q));
       ? h('button', { type: 'button', class: 'big', 'data-testid': 'engagements-pick', onclick: pickEngagementsFolder }, icon('folder'), state ? 'Choose another folder…' : 'Choose engagements folder…')
       : h('label', { class: 'filebtn big' }, icon('folder'), state ? 'Choose another folder…' : 'Choose engagements folder…', input);
     const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-    const when = (t) => (t ? new Date(t).toLocaleDateString() : '');
+    // Date and time, so files saved on the same day can be told apart (253).
+    const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '');
+    const formatChip = (s) => { const n = formatNote(s); return n ? h('span', { class: 'chip neutral', title: n.title, 'data-testid': 'eng-format' }, n.text) : null; };
     const summaryLine = (s) => {
       if (typeof s === 'string') return h('span', { class: 'hint' }, s);
       if (!s) return h('span', { class: 'hint' }, 'Not read yet.');
@@ -3610,7 +3612,7 @@ ${e.title}`.toLowerCase().includes(q));
           h('span', { class: 'spacer' }),
           state.write && e.dir ? h('button', { type: 'button', class: 'ghost small-btn', 'data-testid': 'eng-save-here', onclick: () => saveIntoEngagement(c.name, e) }, 'Save open project here') : null),
         ...projects.map((f) => h('div', { class: 'eng-project' }, icon('file'),
-          h('div', { class: 'eng-info' }, h('div', {}, summaryLine(state.summaries.get(f))), h('div', { class: 'hint' }, `${f.name} · ${size(f.size)} · ${when(f.modified)}`)),
+          h('div', { class: 'eng-info' }, h('div', {}, summaryLine(state.summaries.get(f))), h('div', { class: 'hint' }, `${f.name} · ${size(f.size)} · ${when(f.modified)}`, formatChip(state.summaries.get(f)) ? ' ' : null, formatChip(state.summaries.get(f)))),
           h('button', { type: 'button', class: 'secondary small-btn', 'data-testid': 'eng-open', onclick: () => openFromEngagement(c, e, f) }, 'Open'))),
         projects.length ? null : h('p', { class: 'hint' }, 'No project file in this folder.'),
         others.length ? h('p', { class: 'eng-files' }, ...others.map((f) => h('span', { class: 'chip neutral', title: `${size(f.size)} · ${when(f.modified)}` }, f.kind === 'sheet' ? 'CSV · ' : /\.pdf$/i.test(f.name) ? 'PDF · ' : /\.md$/i.test(f.name) ? 'Markdown · ' : 'Word · ', f.name))) : null);

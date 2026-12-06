@@ -2,7 +2,7 @@
 // limits, and the summary shown before a project is opened.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kindOf, folderNameProblem, groupPaths, projectSummary, planBatch, scanHandle, ENGAGEMENT_LIMITS } from '../src/editor/engagements.js';
+import { kindOf, folderNameProblem, groupPaths, projectSummary, formatNote, planBatch, scanHandle, ENGAGEMENT_LIMITS } from '../src/editor/engagements.js';
 
 test('file kinds: projects, Word and PDF reports, CSV sheets; everything else ignored', () => {
   assert.equal(kindOf('portal.rootnote.json'), 'project');
@@ -51,13 +51,28 @@ test('the handle scan gives the same tree and keeps handles for saving', async (
 });
 
 test('the summary reads title, client, status and counts, and refuses what is not a project', () => {
-  const s = projectSummary(JSON.stringify({ schemaVersion: 6, project: { title: 'Portal', client: 'BW', engagementStatus: 'in_review' }, findings: [{ rating: 'High' }, { rating: 'High' }, { rating: null }] }));
+  const s = projectSummary(JSON.stringify({ format: 'fieldnote-project', schemaVersion: 6, project: { title: 'Portal', client: 'BW', engagementStatus: 'in_review' }, findings: [{ rating: 'High' }, { rating: 'High' }, { rating: null }] }));
   assert.deepEqual({ ...s, counts: { ...s.counts } }, { title: 'Portal', client: 'BW', status: 'in_review', findings: 3, counts: { High: 2, Unscored: 1 }, schemaVersion: 6 });
   // A null project (found by the long fuzz run) and a rating named __proto__.
   for (const bad of ['not json', '[]', '{"project":1,"findings":[]}', '{"project":{}}', '{"project":null,"findings":[]}']) assert.equal(projectSummary(bad), null, bad);
   const odd = projectSummary('{"project":{},"findings":[{"rating":"__proto__"},{"rating":"__proto__"}]}');
   assert.equal(odd.counts.__proto__, 2);
   assert.equal(Object.prototype.toString.call({}), '[object Object]');
+});
+
+// 253: a row says nothing about a file in this version's format, and a short label otherwise.
+// The format is only what the file records, so no label promises that the file opens.
+test('the format label: silent for the current format, short for others, honest when unknown', () => {
+  const sum = (o) => projectSummary(JSON.stringify({ format: 'fieldnote-project', project: {}, findings: [], ...o }));
+  assert.equal(formatNote(sum({ schemaVersion: 10 }), 10), null);
+  assert.equal(formatNote(sum({ schemaVersion: 8 }), 10).text, 'Older format');
+  assert.match(formatNote(sum({ schemaVersion: 8 }), 10).title, /^Project format 8, as recorded in the file\. This Rootnote saves format 10\. Rootnote checks the whole file when you open it\./);
+  assert.equal(formatNote(sum({ schemaVersion: 11 }), 10).text, 'Newer format than this Rootnote');
+  assert.match(formatNote(sum({ schemaVersion: 11 }), 10).title, /reads formats 1 to 10/);
+  for (const v of [0, -1, 1.5, '10', 2 ** 60, null]) assert.equal(formatNote(sum({ schemaVersion: v }), 10).text, 'Format unknown', String(v));
+  assert.equal(formatNote(projectSummary(JSON.stringify({ format: 'other', schemaVersion: 10, project: {}, findings: [] })), 10).text, 'Format unknown');
+  for (const s of [null, undefined, 'Not a readable project file.']) assert.equal(formatNote(s, 10), null);
+  for (const n of [8, 11]) assert.doesNotMatch(Object.values(formatNote(sum({ schemaVersion: n }), 10)).join(' '), /converts when|will open|saved by/i);
 });
 
 test('a scan reads at most 50 files or 200 MiB at a time and never reads files over 256 MiB', () => {
