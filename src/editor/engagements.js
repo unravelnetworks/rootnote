@@ -110,8 +110,8 @@ export function formatNote(summary, current = SCHEMA_VERSION) {
   const checked = 'Rootnote checks the whole file when you open it.';
   if (v === current) return null;
   if (v === null || v === undefined) return { text: 'Format unknown', title: `The file does not record a project format this Rootnote knows. ${checked}` };
-  if (v < current) return { text: 'Older format', title: `Project format ${v}, as recorded in the file. This Rootnote saves format ${current}. ${checked} A valid older file is converted, and saving it writes format ${current}.` };
-  return { text: 'Newer format than this Rootnote', title: `Project format ${v}, as recorded in the file. This Rootnote reads formats 1 to ${current}. ${checked}` };
+  if (v < current) return { text: `Older format ${v}`, title: `Project format ${v}, as recorded in the file. This Rootnote saves format ${current}. ${checked} A valid older file is converted, and saving it writes format ${current}.` };
+  return { text: `Newer format ${v}`, title: `Project format ${v}, as recorded in the file. This Rootnote reads formats 1 to ${current}. ${checked}` };
 }
 
 /** Plans which project files a scan reads now: within the batch limits, skipping files over

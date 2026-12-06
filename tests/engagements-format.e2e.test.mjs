@@ -1,6 +1,7 @@
 // Engagements rows (253): the file's date has a time, so same-day files can be told apart, and a
 // row says nothing about a file in this version's format but labels an older, newer or unknown
 // recorded format. The label is only what the file records: Open stays and runs the full checks.
+// The files differ only in their recorded format, so this checks the labels, not conversion.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -46,9 +47,9 @@ for (const [engine, port] of [['chrome', 9589], ['firefox', 9689]]) test(`engage
       return [hint.textContent.split(' · ')[0], { hint: hint.textContent, chip: chip ? chip.textContent : null, title: chip ? chip.title : null, open: !!r.querySelector('[data-testid=eng-open]') }];
     }))`);
     assert.equal(rows['current.rootnote.json'].chip, null, 'nothing on a row in the current format');
-    assert.equal(rows['older.rootnote.json'].chip, 'Older format');
+    assert.equal(rows['older.rootnote.json'].chip, 'Older format 8');
     assert.match(rows['older.rootnote.json'].title, /^Project format 8, as recorded in the file\./);
-    assert.equal(rows['newer.rootnote.json'].chip, 'Newer format than this Rootnote');
+    assert.equal(rows['newer.rootnote.json'].chip, 'Newer format 11');
     assert.equal(rows['unmarked.rootnote.json'].chip, 'Format unknown');
     for (const [name, r] of Object.entries(rows)) {
       assert.ok(r.open, `${name} keeps Open`);

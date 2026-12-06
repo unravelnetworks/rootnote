@@ -65,9 +65,9 @@ test('the summary reads title, client, status and counts, and refuses what is no
 test('the format label: silent for the current format, short for others, honest when unknown', () => {
   const sum = (o) => projectSummary(JSON.stringify({ format: 'fieldnote-project', project: {}, findings: [], ...o }));
   assert.equal(formatNote(sum({ schemaVersion: 10 }), 10), null);
-  assert.equal(formatNote(sum({ schemaVersion: 8 }), 10).text, 'Older format');
+  assert.equal(formatNote(sum({ schemaVersion: 8 }), 10).text, 'Older format 8');
   assert.match(formatNote(sum({ schemaVersion: 8 }), 10).title, /^Project format 8, as recorded in the file\. This Rootnote saves format 10\. Rootnote checks the whole file when you open it\./);
-  assert.equal(formatNote(sum({ schemaVersion: 11 }), 10).text, 'Newer format than this Rootnote');
+  assert.equal(formatNote(sum({ schemaVersion: 11 }), 10).text, 'Newer format 11');
   assert.match(formatNote(sum({ schemaVersion: 11 }), 10).title, /reads formats 1 to 10/);
   for (const v of [0, -1, 1.5, '10', 2 ** 60, null]) assert.equal(formatNote(sum({ schemaVersion: v }), 10).text, 'Format unknown', String(v));
   assert.equal(formatNote(projectSummary(JSON.stringify({ format: 'other', schemaVersion: 10, project: {}, findings: [] })), 10).text, 'Format unknown');
