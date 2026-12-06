@@ -118,29 +118,45 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
     if (overflows() && body.childElementCount > 1) moveToNewPage(block);
     if (overflows()) block.classList.add('pv-overflow');
   }
+  /** The largest count in 0..max for which fits(count) holds (fits is monotonic). */
+  const largest = (max, fits) => { let lo = 0, hi = max; while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (fits(mid)) lo = mid; else hi = mid - 1; } return lo; };
   /** Keeps on this page as many lines of a code block as fit (at least two, or the whole block
-   * moves on with its heading), and continues the rest on new pages. */
+   * moves on with its heading), and continues the rest on new pages. A single line taller than a
+   * whole page is split between characters. The preview shows every line break as a newline. */
   function splitCode(pre, fresh = false) {
     const lines = pre.textContent.split(/\r\n|\r|\n/);
-    const fits = (n) => { pre.textContent = lines.slice(0, n).join('\n'); return !overflows(); };
-    let lo = 0, hi = lines.length;
-    while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (fits(mid)) lo = mid; else hi = mid - 1; }
-    let n = lo;
-    if (n < Math.min(2, lines.length) && !fresh && body.childElementCount > 1) {
+    const n = largest(lines.length, (k) => { pre.textContent = lines.slice(0, k).join('\n'); return !overflows(); });
+    // A first line taller than a whole page would not fit a new page either: it is split here,
+    // between characters, when at least two of its rows fit; otherwise it moves on.
+    const rows = (k) => { pre.textContent = Array.from(lines[0]).slice(0, k).join(''); return pre.getBoundingClientRect().height; };
+    const row = parseFloat(getComputedStyle(pre).lineHeight) || 16;
+    const splitHere = n === 0 && rows(Infinity) > body.clientHeight && !(fresh || body.childElementCount === 1)
+      && (() => { const chars = Array.from(lines[0]); const k = largest(chars.length, (c) => { pre.textContent = chars.slice(0, c).join(''); return !overflows(); }); return rows(k) >= 2 * row; })();
+    if (n < Math.min(2, lines.length) && !fresh && body.childElementCount > 1 && !splitHere) {
       pre.textContent = lines.join('\n');
       moveToNewPage(pre);
       if (overflows()) splitCode(pre, true);
       return;
     }
-    n = Math.max(1, n);
-    pre.textContent = lines.slice(0, n).join('\n');
-    if (n >= lines.length) { if (overflows()) pre.classList.add('pv-overflow'); return; }
+    let rest, midLine = false;
+    if (n === 0) {
+      const chars = Array.from(lines[0]);
+      const k = Math.max(1, largest(chars.length, (c) => { pre.textContent = chars.slice(0, c).join(''); return !overflows(); }));
+      pre.textContent = chars.slice(0, k).join('');
+      rest = [chars.slice(k).join(''), ...lines.slice(1)];
+      midLine = true;
+    } else {
+      pre.textContent = lines.slice(0, n).join('\n');
+      rest = lines.slice(n);
+    }
+    if (overflows()) pre.classList.add('pv-overflow');
+    if (!rest.length || (rest.length === 1 && midLine && !rest[0])) return;
     pre.classList.add('pv-code-continues');
-    const rest = h('pre', { class: 'pv-code pv-code-continued' }, lines.slice(n).join('\n'));
-    Object.assign(rest.dataset, pre.dataset);
+    const next = h('pre', { class: `pv-code pv-code-continued${midLine ? ' pv-code-midline' : ''}` }, rest.join('\n'));
+    Object.assign(next.dataset, pre.dataset);
     body = newPage('body');
-    body.append(rest);
-    if (overflows()) splitCode(rest, true);
+    body.append(next);
+    if (overflows()) splitCode(next, true);
   }
 
   // ---- cover or title block (same blocks; the cover adds the logo band) ----
