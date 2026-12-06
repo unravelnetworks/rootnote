@@ -160,6 +160,9 @@ input.mono { font: 13px/1.4 Consolas, "Cascadia Mono", monospace; }
 .pv-body h2 { font-size: 16px; margin: var(--pv-h2-before) 0 var(--pv-h2-after); padding-top: 0; border-top: 0; color: var(--pv-accent); }
 .pv-finding-id { color: var(--pv-accent); }
 .pv-code { font: 12px/var(--pv-code-line) Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--pv-code); border: 1px solid var(--pv-code-border); padding: 4px 8px; margin: 0 0 9px; }
+/* A code block split across pages: open where it continues. */
+.pv-code.pv-code-continues { border-bottom: 0; margin-bottom: 0; }
+.pv-code.pv-code-continued { border-top: 0; }
 .pv-bullet { padding-left: 16px; text-indent: -12px; }
 .pv-body h3.pv-sub, .pv-body h2.pv-sub { font-size: 14px; margin: 10px 0 6px; color: var(--pv-ink, inherit); }
 /* v10: a finding's part boxes sit under their section, slightly indented. */

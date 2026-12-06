@@ -99,18 +99,48 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
   // Headings directly above it move with it (Word's keep-with-next on heading styles).
   // A single block taller than a page stays and overflows visibly (Word would split it).
   let body = null;
+  const overflows = () => body.scrollHeight > body.clientHeight + 1;
+  /** Moves a block, with the headings just above it, to a new page. */
+  function moveToNewPage(block) {
+    const moving = [block];
+    while (moving[0].previousElementSibling && /^H[1-4]$/.test(moving[0].previousElementSibling.tagName) &&
+      body.childElementCount > moving.length + 1) moving.unshift(moving[0].previousElementSibling);
+    moving.forEach((b) => b.remove());
+    body = newPage('body');
+    body.append(...moving);
+  }
   function place(block, { newPageBefore = false } = {}) {
     if (!body || (newPageBefore && body.childElementCount)) body = newPage('body');
     body.append(block);
-    if (body.scrollHeight > body.clientHeight + 1 && body.childElementCount > 1) {
-      const moving = [block];
-      while (moving[0].previousElementSibling && /^H[1-4]$/.test(moving[0].previousElementSibling.tagName) &&
-        body.childElementCount > moving.length + 1) moving.unshift(moving[0].previousElementSibling);
-      moving.forEach((b) => b.remove());
-      body = newPage('body');
-      body.append(...moving);
+    // A code block taller than the space left continues on the next page between lines, as Word
+    // flows it, instead of moving whole to a new page and running past its end.
+    if (overflows() && block.matches('pre.pv-code')) { splitCode(block); return; }
+    if (overflows() && body.childElementCount > 1) moveToNewPage(block);
+    if (overflows()) block.classList.add('pv-overflow');
+  }
+  /** Keeps on this page as many lines of a code block as fit (at least two, or the whole block
+   * moves on with its heading), and continues the rest on new pages. */
+  function splitCode(pre, fresh = false) {
+    const lines = pre.textContent.split(/\r\n|\r|\n/);
+    const fits = (n) => { pre.textContent = lines.slice(0, n).join('\n'); return !overflows(); };
+    let lo = 0, hi = lines.length;
+    while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (fits(mid)) lo = mid; else hi = mid - 1; }
+    let n = lo;
+    if (n < Math.min(2, lines.length) && !fresh && body.childElementCount > 1) {
+      pre.textContent = lines.join('\n');
+      moveToNewPage(pre);
+      if (overflows()) splitCode(pre, true);
+      return;
     }
-    if (body.scrollHeight > body.clientHeight + 1) block.classList.add('pv-overflow');
+    n = Math.max(1, n);
+    pre.textContent = lines.slice(0, n).join('\n');
+    if (n >= lines.length) { if (overflows()) pre.classList.add('pv-overflow'); return; }
+    pre.classList.add('pv-code-continues');
+    const rest = h('pre', { class: 'pv-code pv-code-continued' }, lines.slice(n).join('\n'));
+    Object.assign(rest.dataset, pre.dataset);
+    body = newPage('body');
+    body.append(rest);
+    if (overflows()) splitCode(rest, true);
   }
 
   // ---- cover or title block (same blocks; the cover adds the logo band) ----
