@@ -115,8 +115,36 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
     // A code block taller than the space left continues on the next page between lines, as Word
     // flows it, instead of moving whole to a new page and running past its end.
     if (overflows() && block.matches('pre.pv-code')) { splitCode(block); return; }
+    // A table likewise continues between rows, repeating its header row, as Word does.
+    if (overflows() && block.matches('table') && block.tBodies.length === 1 && block.tBodies[0].rows.length > 1) { splitTable(block); return; }
     if (overflows() && body.childElementCount > 1) moveToNewPage(block);
     if (overflows()) block.classList.add('pv-overflow');
+  }
+  /** Keeps on this page as many rows of a table as fit (at least one, or the table moves on with
+   * its heading), and continues the rest on new pages under a copy of the header row. A single
+   * row taller than a page stays whole and is flagged. */
+  function splitTable(table, fresh = false) {
+    const rows = [...table.tBodies[0].rows];
+    const keep = (k) => { table.tBodies[0].replaceChildren(...rows.slice(0, k)); return !overflows(); };
+    const n = largest(rows.length, keep);
+    if (n === 0 && !fresh && body.childElementCount > 1) {
+      table.tBodies[0].replaceChildren(...rows);
+      moveToNewPage(table);
+      if (overflows() && rows.length > 1) splitTable(table, true); else if (overflows()) table.classList.add('pv-overflow');
+      return;
+    }
+    const k = Math.max(1, n);
+    table.tBodies[0].replaceChildren(...rows.slice(0, k));
+    if (overflows()) table.classList.add('pv-overflow');
+    if (k >= rows.length) return;
+    const next = table.cloneNode(false);
+    next.classList.remove('pv-overflow');
+    for (const part of table.children) if (part.tagName !== 'TBODY') next.append(part.cloneNode(true));
+    next.append(h('tbody', {}, ...rows.slice(k)));
+    Object.assign(next.dataset, table.dataset, { continued: '1' });
+    body = newPage('body');
+    body.append(next);
+    if (overflows()) { if (rows.length - k > 1) splitTable(next, true); else next.classList.add('pv-overflow'); }
   }
   /** The largest count in 0..max for which fits(count) holds (fits is monotonic). */
   const largest = (max, fits) => { let lo = 0, hi = max; while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (fits(mid)) lo = mid; else hi = mid - 1; } return lo; };
