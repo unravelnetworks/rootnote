@@ -285,6 +285,9 @@ input.mono { font: 13px/1.4 Consolas, "Cascadia Mono", monospace; }
   /* A new sheet starts before each page after the first, never after the last one (a break
      after a full page gave Safari a blank sheet after every page). */
   .pv-pages > * + * { break-before: page; }
+  /* The on-screen sideways scroll reserves a scrollbar strip below the last page, which printed
+     as a blank extra sheet. */
+  .pv { overflow: visible !important; }
   .pv-overflow { outline: none !important; }
   [data-print-blocked] .pv-pages { display: none !important; }
   [data-print-blocked] .pv-print-block { display: block !important; padding: 20mm; font: 12pt/1.5 sans-serif; color: #000; }
