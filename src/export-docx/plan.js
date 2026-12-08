@@ -147,9 +147,9 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
   const partsOf=new Map();
   if(project.schemaVersion>=10){
     const eligible=new Set([...PART_SECTIONS,...fsec.keys()]);
-    if(!p.sectionParts||typeof p.sectionParts!=='object'||Array.isArray(p.sectionParts))throw new Error('Invalid parts.');
+    if(!p.sectionParts||typeof p.sectionParts!=='object'||Array.isArray(p.sectionParts))throw new Error('The report has sub-sections that are not valid.');
     for(const [key,list] of Object.entries(p.sectionParts)){
-      if(!eligible.has(key)||!Array.isArray(list)||list.length>LIMITS.partsPerSection)throw new Error('Invalid parts.');
+      if(!eligible.has(key)||!Array.isArray(list)||list.length>LIMITS.partsPerSection)throw new Error('The report has sub-sections that are not valid.');
       const seen=new Set();
       for(const c of list){
         if(!PART_ID.test(c?.id??'')||seen.has(c.id)||partTitleErrors(c.title).length)throw new Error('Invalid part.');

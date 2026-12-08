@@ -19,6 +19,7 @@ import { countNameTokens, fillEntry, nameFields, findName, defaultTicks, replace
 import { importImageBytes, imageFilesFrom, imageTooLarge } from './images.js';
 import { editImage } from './redact.js';
 import { scanHandle, scanFileList, projectSummary, formatNote, planBatch, folderNameProblem } from './engagements.js';
+import { describeIssues, overTextLimit } from '../app/issues.js';
 import { findingsCsv } from '../app/csv.js';
 import { checklist } from './checklist.js';
 import { canPickSaveLocation, pickSaveFile, writeToHandle, saveErrorText, sha256Hex, FileChangedError } from './save.js';
@@ -32,6 +33,15 @@ import { renderPreview } from './preview.js';
 import { parseRich, richIsEmpty } from '../app/rich.js';
 import { readDraftState, enableDrafts, disableDrafts, writeDraft, discardDraft, draftText, sameDraft } from './draft.js';
 import { projectParts, partsToBlob, partsToProject, plainDataUrl } from '../app/serialize.js';
+
+/** People-facing check messages, with titles and section names from the file when it parses.
+ * The full technical messages go to the console for support. */
+function issuesOf(errors, raw = null) {
+  let data = raw;
+  if (typeof raw === 'string') { try { data = JSON.parse(raw); } catch { data = null; } }
+  console.info('[Rootnote] check details:', errors);
+  return describeIssues(errors, data);
+}
 
 const DECODE_BATCH = 4;
 const CVSS_METRICS = [
@@ -1096,7 +1106,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
       if (q.findingCustomSections.length >= LIMITS.findingSections) return `the report already has ${LIMITS.findingSections} finding sections.`;
       if (q.findingCustomSections.some((x) => x.id === def.id) || [...q.customSections].some((x) => x.id === def.id)) return 'a section with that id exists.';
       const missing = [...texts, ...partTexts].filter(([fid]) => !doc.findings.some((f) => f.id === fid));
-      if (hadParts && (q.sectionParts[fkey] || Object.values(q.sectionParts).reduce((n, l) => n + l.length, 0) + parts.length > LIMITS.parts)) return `the report would have more than ${LIMITS.parts} parts.`;
+      if (hadParts && (q.sectionParts[fkey] || Object.values(q.sectionParts).reduce((n, l) => n + l.length, 0) + parts.length > LIMITS.parts)) return `the report would have more than ${LIMITS.parts} sub-sections.`;
       const apply = () => {
         q.findingCustomSections.splice(Math.min(k, q.findingCustomSections.length), 0, structuredClone(def));
         q.sections.finding.splice(Math.min(at, q.sections.finding.length), 0, structuredClone(row));
@@ -3140,7 +3150,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const r = openLibraryFile(raw, new TextEncoder().encode(raw).length);
     // Also check what Save would write, so an opened library can always be saved and reopened.
     const errors = r.ok ? checkLibrary(r.library, appVersion) : r.errors;
-    if (errors.length) { say(`${file.name} is not a usable finding library: ${errors.slice(0, 3).join(' ')}`, 'error'); return; }
+    if (errors.length) { say(`${file.name} is not a usable finding library: ${issuesOf(errors.slice(0, 3), r.ok ? r.library : null).join(' · ')}`, 'error'); return; }
     const asked = library;
     let mode = 'replace';
     if (library.entries.length) {
@@ -4055,10 +4065,10 @@ Third-party software notices
     let repaired = null;
     if (!result.ok && result.onlyCounters) {
       const fix = repairCountersText(raw, result.counterIssues);
-      if (!fix.ok) { say(`Could not open "${file.name}": ${result.errors.join(' · ')}. It cannot be repaired: ${fix.error}. Your current work is unchanged.`, 'error'); return; }
+      if (!fix.ok) { say(`Rootnote did not open "${file.name}". Your current work is untouched. ${issuesOf(result.errors, raw).join(' · ')}. It cannot be repaired: ${fix.error}.`, 'error'); return; }
       const what = fix.changes.map((c) => `${c.field === 'nextFindingNumber' ? 'next finding number' : 'next screenshot number'} ${c.from} → ${c.to}`).join(', ');
       const ok = await choiceDialog(h('div', {},
-        h('p', {}, `"${file.name}" has counters behind its own ids, so it cannot be opened as it is: ${result.errors.join(' · ')}.`),
+        h('p', {}, `"${file.name}" has counters behind its own ids, so it cannot be opened as it is: ${issuesOf(result.errors, raw).join(' · ')}.`),
         h('p', {}, `Rootnote can raise them (${what}) and open the project as an unsaved copy. The file itself is not changed.`),
         h('p', { class: 'hint' }, 'This does not bring back numbers that findings or screenshots deleted outside Rootnote used.')),
       [{ value: 'repair', label: 'Repair and open a copy' }]);
@@ -4073,9 +4083,12 @@ Third-party software notices
       return;
     }
     if (!result.ok) {
-      const shown = result.errors.slice(0, 5).join(' · ');
+      const shown = issuesOf(result.errors.slice(0, 5), raw).join(' · ');
       const more = result.errors.length > 5 ? ` (+${result.errors.length - 5} more)` : '';
-      say(`Could not open "${file.name}": ${shown}${more}. Your current work is unchanged.`, 'error');
+      const next = overTextLimit(result.errors)
+        ? ' What to do: shorten that text before opening the file again, or keep an excerpt in the finding and deliver the full log as a separate file with the report. Long text can also go into your own finding sections, 20,000 characters each.'
+        : ' If the file was changed outside Rootnote, correct it there or open an earlier copy saved by Rootnote.';
+      say(`Rootnote did not open "${file.name}". Your current work is untouched. ${shown}${more}.${next}`, 'error');
       return;
     }
     // The fingerprint is awaited before the last checks below, so no wait separates the final
@@ -4305,7 +4318,7 @@ Third-party software notices
     const proofs = new Map();
     const result = await openProjectFile(stored.text, stored.bytes, { appVersion, decodeImage: decodeImageInBrowser, proofs });
     if (!result.ok || result.overBudgetBytes > 0) {
-      say(`The recovery draft cannot be opened (${(result.errors || [`over the ${CAP} limit`]).slice(0, 2).join(' · ')}). It is still stored; discard it to remove it.`, 'error');
+      say(`The recovery draft cannot be opened (${issuesOf((result.errors || [`over the ${CAP} limit`]).slice(0, 2)).join(' · ')}). It is still stored; discard it to remove it.`, 'error');
       return;
     }
     if (result.project.findings.length > maxFindings) { // same rule as Open
