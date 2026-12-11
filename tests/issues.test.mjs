@@ -67,3 +67,15 @@ test('only character counts and limits get separators; quoted names and ids keep
   assert.deepEqual(describeIssues(['project.sectionParts.impact[0].title: two sub-sections are called "12345"', 'findings[0].id: "F-123456" is not a finding id']),
     ['Sub-sections of Impact: two sub-sections are called "12345"', 'Finding 1, ID: "F-123456" is not a finding id']);
 });
+
+test('nothing inside quotes is reformatted, even text that looks like a count or a limit', () => {
+  assert.deepEqual(describeIssues([
+    'project.sectionParts.impact[0].title: two sub-sections are called "limit is 12345"',
+    'project.sectionParts.impact[1].title: two sub-sections are called "section 12345 characters"',
+    'findings[0].details: text blocks total 59072 characters; the limit is 20000',
+  ]), [
+    'Sub-sections of Impact: two sub-sections are called "limit is 12345"',
+    'Sub-sections of Impact: two sub-sections are called "section 12345 characters"',
+    'Finding 1, Additional details: text blocks total 59,072 characters; the limit is 20,000',
+  ]);
+});
