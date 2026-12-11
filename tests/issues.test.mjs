@@ -57,3 +57,13 @@ test('the advice for text over a limit is offered only for limit messages', () =
   assert.equal(overTextLimit(['findings[2].details: text blocks total 59072 characters; the limit is 20000']), true);
   assert.equal(overTextLimit(['project.nextImageNumber: is 48, but the highest image id is 49. It must be 50 or higher.']), false);
 });
+
+test('more-than and longer-than limits also get the advice', () => {
+  assert.equal(overTextLimit(['findings[0].impact: more than 20000 characters']), true);
+  assert.equal(overTextLimit(['project.title: longer than 300 characters']), true);
+});
+
+test('only character counts and limits get separators; quoted names and ids keep their digits', () => {
+  assert.deepEqual(describeIssues(['project.sectionParts.impact[0].title: two sub-sections are called "12345"', 'findings[0].id: "F-123456" is not a finding id']),
+    ['Sub-sections of Impact: two sub-sections are called "12345"', 'Finding 1, ID: "F-123456" is not a finding id']);
+});

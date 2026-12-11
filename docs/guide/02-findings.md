@@ -89,7 +89,7 @@ Next: [Add and edit screenshots](../screenshots/).
 
 ## Optional: shape the text and the structure
 
-Everything above is enough to write a full report. The options below are for reports whose template asks for more: formatted prose, sections of your own, sub-sections or starting text for new findings. None of them is on until you choose it, and a report that does not use them looks as it always did.
+Everything above is enough to write a full report. The options below are for reports whose template asks for more: formatted prose, sections of your own, sub-sections or starting text for new findings. None of them is on until you choose it, and a report that does not use them is not changed by them.
 
 ### Formatted text
 

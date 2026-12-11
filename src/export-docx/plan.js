@@ -152,7 +152,7 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
       if(!eligible.has(key)||!Array.isArray(list)||list.length>LIMITS.partsPerSection)throw new Error('The report has sub-sections that are not valid.');
       const seen=new Set();
       for(const c of list){
-        if(!PART_ID.test(c?.id??'')||seen.has(c.id)||partTitleErrors(c.title).length)throw new Error('Invalid part.');
+        if(!PART_ID.test(c?.id??'')||seen.has(c.id)||partTitleErrors(c.title).length)throw new Error('The report has a sub-section that is not valid.');
         seen.add(c.id);
       }
       partsOf.set(key,list);
@@ -184,12 +184,12 @@ export function createReportPlan(project, { paperSize = project?.project?.paperS
     ids.add(f.id);
     if(v6&&(cweErrors(f.cwe).length||vulnerabilityTypeErrors(f.vulnerabilityType).length))throw new Error('Invalid finding classification.');
     if(project.schemaVersion>=10){
-      if(!f.partText||typeof f.partText!=='object'||Array.isArray(f.partText))throw new Error('Invalid part text.');
+      if(!f.partText||typeof f.partText!=='object'||Array.isArray(f.partText))throw new Error('A finding has sub-section text that is not valid.');
       for(const [key,map] of Object.entries(f.partText)){
         const list=partsOf.get(key);
-        if(!list||!map||typeof map!=='object')throw new Error('Invalid part text.');
+        if(!list||!map||typeof map!=='object')throw new Error('A finding has sub-section text that is not valid.');
         for(const [id,v] of Object.entries(map)){
-          if(!list.some(c=>c.id===id)||typeof v?.text!=='string'||v.text.length>LIMITS.text||!formats.includes(v.format))throw new Error('Invalid part text.');
+          if(!list.some(c=>c.id===id)||typeof v?.text!=='string'||v.text.length>LIMITS.text||!formats.includes(v.format))throw new Error('A finding has sub-section text that is not valid.');
           txt(v.text);
         }
       }

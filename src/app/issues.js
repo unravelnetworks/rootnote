@@ -78,8 +78,9 @@ function place(path, data, names) {
   return path;
 }
 
-/** Large counts with thousands separators, so 59072 reads as 59,072. */
-const readable = (message) => message.replace(/\b\d{5,}\b/g, (n) => Number(n).toLocaleString('en'));
+/** Large character counts and limits with thousands separators, so "59072 characters" reads as
+ * "59,072 characters". Other numbers, such as a quoted name or an id, keep their digits. */
+const readable = (message) => message.replace(/(?<!["\w-])\d{5,}(?= characters\b)|(?<=\blimit is )\d{5,}\b/g, (n) => Number(n).toLocaleString('en'));
 
 /**
  * People-facing versions of check messages ("path: message"). data is the parsed file, when it
@@ -94,4 +95,4 @@ export function describeIssues(errors, data = null) {
 }
 
 /** Whether any check refused text for being over a character limit (to suggest what to do). */
-export const overTextLimit = (errors) => errors.some((e) => /characters; the limit is \d+/.test(String(e)));
+export const overTextLimit = (errors) => errors.some((e) => /characters; the limit is \d+|(?:more|longer) than \d+ characters/.test(String(e)));
