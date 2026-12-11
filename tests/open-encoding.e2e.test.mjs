@@ -35,7 +35,7 @@ for (const [engine, port] of [['chrome', 9584], ['firefox', 9684]]) test(`openin
   const b = await launch(engine, port);
   const open = async (name) => {
     await b.setFile('[data-testid=open-input]', join(out, name));
-    assert.ok(await b.waitFor(`/^(Opened|Could not open|"${name.replace('.', '\\\\.')}")/.test(${status})`, 30000), await b.evaluate(status));
+    assert.ok(await b.waitFor(`/^(Opened|Rootnote did not open|"${name.replace('.', '\\\\.')}")/.test(${status})`, 30000), await b.evaluate(status));
   };
   try {
     await b.navigate(pathToFileURL(dist).href);

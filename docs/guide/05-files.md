@@ -54,6 +54,8 @@ Engagements\
 
 In Chrome and Edge, saving and exporting then write into that folder, and Rootnote asks before replacing a file. **New engagement…** creates the folders for you. In Firefox and Safari, files go to your downloads instead.
 
+Each project file shows when it was last changed, with the time, so files saved on the same day can be told apart. A file saved in another project format has a label: **Older format** with its number for a file from an earlier Rootnote, **Newer format** for one from a later Rootnote, and **Format unknown** when the file does not record one Rootnote knows. The label only says what the file records; **Open** still checks the whole file. Rootnote lists only files directly in the engagement folder, so you can keep backups in a subfolder.
+
 If the list is empty, check the layout: one folder per customer, one per engagement inside it, and the project file directly in the engagement folder.
 
 ## Cloud folders

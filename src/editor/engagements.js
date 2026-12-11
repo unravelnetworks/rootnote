@@ -4,7 +4,7 @@
 // folder is chosen again in each session (a deliberate privacy choice). Chrome and Edge give
 // a folder the app may write into; other browsers read a snapshot through a folder input.
 
-import { LIMITS } from '../app/project.js';
+import { LIMITS, FORMAT, SCHEMA_VERSION } from '../app/project.js';
 
 // A project file larger than the project limit is never read. A batch reads at most batchFiles
 // files and batchBytes bytes, except that one file larger than batchBytes is read on its own.
@@ -96,8 +96,22 @@ export function projectSummary(text) {
   }
   return {
     title: str(d.project.title), client: str(d.project.client), status: str(d.project.engagementStatus),
-    findings: d.findings.length, counts, schemaVersion: Number.isInteger(d.schemaVersion) ? d.schemaVersion : null,
+    findings: d.findings.length, counts,
+    schemaVersion: d.format === FORMAT && Number.isSafeInteger(d.schemaVersion) && d.schemaVersion > 0 ? d.schemaVersion : null,
   };
+}
+
+/** What a project row says about the file's recorded format (Codex and Marketing 253): nothing
+ * when it is this version's format, a short label otherwise. The format is only what the file
+ * records; Rootnote checks the whole file when it is opened, so no label promises it will open. */
+export function formatNote(summary, current = SCHEMA_VERSION) {
+  if (!summary || typeof summary !== 'object') return null;
+  const v = summary.schemaVersion;
+  const checked = 'Rootnote checks the whole file when you open it.';
+  if (v === current) return null;
+  if (v === null || v === undefined) return { text: 'Format unknown', title: `The file does not record a project format this Rootnote knows. ${checked}` };
+  if (v < current) return { text: `Older format ${v}`, title: `Project format ${v}, as recorded in the file. This Rootnote saves format ${current}. ${checked} A valid older file is converted, and saving it writes format ${current}.` };
+  return { text: `Newer format ${v}`, title: `Project format ${v}, as recorded in the file. This Rootnote reads formats 1 to ${current}. ${checked}` };
 }
 
 /** Plans which project files a scan reads now: within the batch limits, skipping files over

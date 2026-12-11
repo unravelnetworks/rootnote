@@ -99,18 +99,92 @@ export function renderPreview(host, plan, { images, onTallMode, imagesFor = null
   // Headings directly above it move with it (Word's keep-with-next on heading styles).
   // A single block taller than a page stays and overflows visibly (Word would split it).
   let body = null;
+  const overflows = () => body.scrollHeight > body.clientHeight + 1;
+  /** Moves a block, with the headings just above it, to a new page. */
+  function moveToNewPage(block) {
+    const moving = [block];
+    while (moving[0].previousElementSibling && /^H[1-4]$/.test(moving[0].previousElementSibling.tagName) &&
+      body.childElementCount > moving.length + 1) moving.unshift(moving[0].previousElementSibling);
+    moving.forEach((b) => b.remove());
+    body = newPage('body');
+    body.append(...moving);
+  }
   function place(block, { newPageBefore = false } = {}) {
     if (!body || (newPageBefore && body.childElementCount)) body = newPage('body');
     body.append(block);
-    if (body.scrollHeight > body.clientHeight + 1 && body.childElementCount > 1) {
-      const moving = [block];
-      while (moving[0].previousElementSibling && /^H[1-4]$/.test(moving[0].previousElementSibling.tagName) &&
-        body.childElementCount > moving.length + 1) moving.unshift(moving[0].previousElementSibling);
-      moving.forEach((b) => b.remove());
-      body = newPage('body');
-      body.append(...moving);
+    // A code block taller than the space left continues on the next page between lines, as Word
+    // flows it, instead of moving whole to a new page and running past its end.
+    if (overflows() && block.matches('pre.pv-code')) { splitCode(block); return; }
+    // A table likewise continues between rows, repeating its header row, as Word does.
+    if (overflows() && block.matches('table') && block.tBodies.length === 1 && block.tBodies[0].rows.length > 1) { splitTable(block); return; }
+    if (overflows() && body.childElementCount > 1) moveToNewPage(block);
+    if (overflows()) block.classList.add('pv-overflow');
+  }
+  /** Keeps on this page as many rows of a table as fit (at least one, or the table moves on with
+   * its heading), and continues the rest on new pages under a copy of the header row. A single
+   * row taller than a page stays whole and is flagged. */
+  function splitTable(table, fresh = false) {
+    const rows = [...table.tBodies[0].rows];
+    const keep = (k) => { table.tBodies[0].replaceChildren(...rows.slice(0, k)); return !overflows(); };
+    const n = largest(rows.length, keep);
+    if (n === 0 && !fresh && body.childElementCount > 1) {
+      table.tBodies[0].replaceChildren(...rows);
+      moveToNewPage(table);
+      if (overflows() && rows.length > 1) splitTable(table, true); else if (overflows()) table.classList.add('pv-overflow');
+      return;
     }
-    if (body.scrollHeight > body.clientHeight + 1) block.classList.add('pv-overflow');
+    const k = Math.max(1, n);
+    table.tBodies[0].replaceChildren(...rows.slice(0, k));
+    if (overflows()) table.classList.add('pv-overflow');
+    if (k >= rows.length) return;
+    const next = table.cloneNode(false);
+    next.classList.remove('pv-overflow');
+    for (const part of table.children) if (part.tagName !== 'TBODY') next.append(part.cloneNode(true));
+    next.append(h('tbody', {}, ...rows.slice(k)));
+    Object.assign(next.dataset, table.dataset, { continued: '1' });
+    body = newPage('body');
+    body.append(next);
+    if (overflows()) { if (rows.length - k > 1) splitTable(next, true); else next.classList.add('pv-overflow'); }
+  }
+  /** The largest count in 0..max for which fits(count) holds (fits is monotonic). */
+  const largest = (max, fits) => { let lo = 0, hi = max; while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (fits(mid)) lo = mid; else hi = mid - 1; } return lo; };
+  /** Keeps on this page as many lines of a code block as fit (at least two, or the whole block
+   * moves on with its heading), and continues the rest on new pages. A single line taller than a
+   * whole page is split between characters. The preview shows every line break as a newline. */
+  function splitCode(pre, fresh = false) {
+    const lines = pre.textContent.split(/\r\n|\r|\n/);
+    const n = largest(lines.length, (k) => { pre.textContent = lines.slice(0, k).join('\n'); return !overflows(); });
+    // A first line taller than a whole page would not fit a new page either: it is split here,
+    // between characters, when at least two of its rows fit; otherwise it moves on.
+    const rows = (k) => { pre.textContent = Array.from(lines[0]).slice(0, k).join(''); return pre.getBoundingClientRect().height; };
+    const row = parseFloat(getComputedStyle(pre).lineHeight) || 16;
+    const splitHere = n === 0 && rows(Infinity) > body.clientHeight && !(fresh || body.childElementCount === 1)
+      && (() => { const chars = Array.from(lines[0]); const k = largest(chars.length, (c) => { pre.textContent = chars.slice(0, c).join(''); return !overflows(); }); return rows(k) >= 2 * row; })();
+    if (n < Math.min(2, lines.length) && !fresh && body.childElementCount > 1 && !splitHere) {
+      pre.textContent = lines.join('\n');
+      moveToNewPage(pre);
+      if (overflows()) splitCode(pre, true);
+      return;
+    }
+    let rest, midLine = false;
+    if (n === 0) {
+      const chars = Array.from(lines[0]);
+      const k = Math.max(1, largest(chars.length, (c) => { pre.textContent = chars.slice(0, c).join(''); return !overflows(); }));
+      pre.textContent = chars.slice(0, k).join('');
+      rest = [chars.slice(k).join(''), ...lines.slice(1)];
+      midLine = true;
+    } else {
+      pre.textContent = lines.slice(0, n).join('\n');
+      rest = lines.slice(n);
+    }
+    if (overflows()) pre.classList.add('pv-overflow');
+    if (!rest.length || (rest.length === 1 && midLine && !rest[0])) return;
+    pre.classList.add('pv-code-continues');
+    const next = h('pre', { class: `pv-code pv-code-continued${midLine ? ' pv-code-midline' : ''}` }, rest.join('\n'));
+    Object.assign(next.dataset, pre.dataset);
+    body = newPage('body');
+    body.append(next);
+    if (overflows()) splitCode(next, true);
   }
 
   // ---- cover or title block (same blocks; the cover adds the logo band) ----

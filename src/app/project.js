@@ -1271,23 +1271,23 @@ function validatePartText(f, path, err, defs) {
   if (!isObject(map) || Array.isArray(map)) return err(path, 'must be an object');
   for (const key of Object.keys(map)) {
     const at = `${path}.${key}`;
-    if (RESERVED_KEYS.has(key) || !defs.has(key)) { err(at, 'is not a section with parts'); continue; }
+    if (RESERVED_KEYS.has(key) || !defs.has(key)) { err(at, 'is not a section with sub-sections'); continue; }
     const parts = map[key];
     if (!isObject(parts) || Array.isArray(parts)) { err(at, 'must be an object'); continue; }
     for (const id of Object.keys(parts)) {
-      if (RESERVED_KEYS.has(id) || !defs.get(key).has(id)) { err(`${at}.${id}`, "is not one of the section's parts"); continue; }
+      if (RESERVED_KEYS.has(id) || !defs.get(key).has(id)) { err(`${at}.${id}`, "is not one of the section's sub-sections"); continue; }
       textValue(parts[id], `${at}.${id}`, err, LIMITS_V10.text);
     }
   }
   for (const key of defs.keys()) {
     const used = sectionUse(f, key);
-    if (used > LIMITS_V10.text) err(path, `${key} and its parts total ${used} characters; the limit is ${LIMITS_V10.text}`);
+    if (used > LIMITS_V10.text) err(`${path}.${key}`, `this section and its sub-sections hold ${used} characters; the limit is ${LIMITS_V10.text}`);
   }
   // Every own section's text (with or without parts) plus the part text of own sections.
   const len = (v) => (isObject(v) && typeof v.text === 'string' ? v.text.length : 0);
   const own = Object.values(isObject(f.sectionText) ? f.sectionText : {}).reduce((n, v) => n + len(v), 0)
     + Object.entries(map).filter(([key]) => key.startsWith('fsec-') && isObject(map[key])).reduce((n, [, m]) => n + Object.values(m).reduce((t, v) => t + len(v), 0), 0);
-  if (own > LIMITS_V10.sectionTextPerFinding) err(path, `own sections and their parts total ${own} characters; the limit is ${LIMITS_V10.sectionTextPerFinding}`);
+  if (own > LIMITS_V10.sectionTextPerFinding) err(path, `your own sections and their sub-sections hold ${own} characters; the limit is ${LIMITS_V10.sectionTextPerFinding}`);
 }
 
 /** v10 settings: part definitions and starter text. Fills defs with every section key that can
@@ -1300,7 +1300,7 @@ function validateParts(p, err, defs, findingSectionIds) {
   if (!isObject(parts) || Array.isArray(parts)) err('project.sectionParts', 'must be an object');
   else for (const key of Object.keys(parts)) {
     const path = `project.sectionParts.${key}`;
-    if (RESERVED_KEYS.has(key) || !eligible.has(key)) { err(path, 'is not a section that can have parts'); continue; }
+    if (RESERVED_KEYS.has(key) || !eligible.has(key)) { err(path, 'is not a section that can have sub-sections'); continue; }
     defs.set(key, new Set());
     const list = parts[key];
     if (!Array.isArray(list) || list.length > LIMITS_V10.partsPerSection) { err(path, `must be a list of at most ${LIMITS_V10.partsPerSection}`); continue; }
@@ -1318,18 +1318,18 @@ function validateParts(p, err, defs, findingSectionIds) {
       for (const m of titleErrors) err(`${at}.title`, m);
       if (!titleErrors.length) {
         const t = c.title.toLowerCase();
-        if (titles.has(t)) err(`${at}.title`, `duplicate part title "${c.title}"`);
+        if (titles.has(t)) err(`${at}.title`, `two sub-sections are called "${c.title}"`);
         titles.add(t);
       }
     });
   }
-  if (total > LIMITS_V10.parts) err('project.sectionParts', `${total} parts; the limit is ${LIMITS_V10.parts}`);
+  if (total > LIMITS_V10.parts) err('project.sectionParts', `${total} sub-sections; the limit is ${LIMITS_V10.parts}`);
   const templates = p.sectionTemplates;
   let all = 0;
   if (!isObject(templates) || Array.isArray(templates)) return err('project.sectionTemplates', 'must be an object');
   for (const key of Object.keys(templates)) {
     const path = `project.sectionTemplates.${key}`;
-    if (RESERVED_KEYS.has(key) || !eligible.has(key)) { err(path, 'is not a section that can have starter text'); continue; }
+    if (RESERVED_KEYS.has(key) || !eligible.has(key)) { err(path, 'is not a section that can have starting text'); continue; }
     const t = templates[key];
     if (!isObject(t) || Array.isArray(t)) { err(path, 'must be an object'); continue; }
     for (const k of Object.keys(t)) if (k !== 'opening' && k !== 'parts') err(path, `unknown field "${k}"`);
@@ -1338,14 +1338,14 @@ function validateParts(p, err, defs, findingSectionIds) {
     if (t.parts !== undefined) {
       if (!isObject(t.parts) || Array.isArray(t.parts)) err(`${path}.parts`, 'must be an object');
       else for (const id of Object.keys(t.parts)) {
-        if (RESERVED_KEYS.has(id) || !defs.get(key)?.has(id)) { err(`${path}.parts.${id}`, "is not one of the section's parts"); continue; }
+        if (RESERVED_KEYS.has(id) || !defs.get(key)?.has(id)) { err(`${path}.parts.${id}`, "is not one of the section's sub-sections"); continue; }
         if (textValue(t.parts[id], `${path}.parts.${id}`, err, LIMITS_V10.templateValue)) section += t.parts[id].text.length;
       }
     }
-    if (section > LIMITS_V10.templateValue) err(path, `starter text for this section totals ${section} characters; the limit is ${LIMITS_V10.templateValue}`);
+    if (section > LIMITS_V10.templateValue) err(path, `starting text for this section holds ${section} characters; the limit is ${LIMITS_V10.templateValue}`);
     all += section;
   }
-  if (all > LIMITS_V10.templatesTotal) err('project.sectionTemplates', `starter text totals ${all} characters; the limit is ${LIMITS_V10.templatesTotal}`);
+  if (all > LIMITS_V10.templatesTotal) err('project.sectionTemplates', `starting text holds ${all} characters in all; the limit is ${LIMITS_V10.templatesTotal}`);
 }
 
 function validateDetailBlocks(blocks, path, err, v) {
@@ -1532,9 +1532,9 @@ function isObject(v) {
 /** What "New report from settings" keeps and leaves behind, as shown to the user first. */
 export const SETTINGS_KEPT = Object.freeze(['your name and organisation', 'paper size, colour and classification', 'cover on/off and your logo',
   'scoring mode and where finding status is shown', 'report layout (sections, order, names) and labels', 'engagement table rows (names only)',
-  'the "How findings are rated" text', 'your own report sections (names and order; their text starts empty)', 'your own finding sections (names and order)', 'parts of sections (names and order)', 'which report texts are formatted', 'where CWE and vulnerability type are shown']);
+  'the "How findings are rated" text', 'your own report sections (names and order; their text starts empty)', 'your own finding sections (names and order)', 'sub-sections (names and order)', 'which report texts are formatted', 'where CWE and vulnerability type are shown']);
 export const SETTINGS_DROPPED = Object.freeze(['title, subtitle and client', 'engagement ID and finding prefix', 'dates, scope and executive summary',
-  'engagement table values', 'the text of your own report sections', 'starter text (it can name a client)', 'findings and screenshots', 'each finding\'s CWE and vulnerability type', 'the client logo', 'the engagement status (a new report starts as Draft)']);
+  'engagement table values', 'the text of your own report sections', 'starting text for new findings (it can name a client)', 'findings and screenshots', 'each finding\'s CWE and vulnerability type', 'the client logo', 'the engagement status (a new report starts as Draft)']);
 
 /**
  * A new, empty v3 project that copies an allowlist of layout and branding settings from

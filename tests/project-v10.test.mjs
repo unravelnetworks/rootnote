@@ -102,11 +102,11 @@ test('v9 converts adding only the empty v10 fields; every earlier value is kept'
 test('the validator refuses broken parts, starter text and part text, each with a named message', async () => {
   const P = (key, n) => Array.from({ length: n }, (_, i) => ({ id: `P${key.length}x${i}`, title: `Part ${i}` }));
   const cases = [
-    [(d) => { d.project.sectionParts.details = []; }, /sectionParts\.details: is not a section that can have parts/],
+    [(d) => { d.project.sectionParts.details = []; }, /sectionParts\.details: is not a section that can have sub-sections/],
     [(d) => { d.project.sectionParts['fsec-Cnope'] = []; }, /sectionParts\.fsec-Cnope: is not a section/],
     [(d) => { d.project.sectionParts = JSON.parse('{"__proto__": []}'); }, /sectionParts\.__proto__: is not a section/],
     [(d) => { d.project.sectionParts.impact.push({ id: 'Pdemo', title: 'Again' }); }, /duplicate Pdemo/],
-    [(d) => { d.project.sectionParts.impact.push({ id: 'Pnew', title: 'demonstrated IMPACT' }); }, /duplicate part title/],
+    [(d) => { d.project.sectionParts.impact.push({ id: 'Pnew', title: 'demonstrated IMPACT' }); }, /two sub-sections are called/],
     [(d) => { d.project.sectionParts.impact[0].id = '1bad'; }, /impact\[0\]\.id: must be a letter/],
     [(d) => { d.project.sectionParts.impact[0].id = 'constructor'; }, /constructor is a reserved name/],
     [(d) => { d.project.sectionParts.impact[0].title = ''; }, /impact\[0\]\.title/],
@@ -122,20 +122,20 @@ test('the validator refuses broken parts, starter text and part text, each with 
       d.project.findingCustomSections.push({ id: 'Cmore', title: 'More' });
       d.project.sections.finding.push({ key: findingSectionKey('Cmore'), label: 'More', enabled: true });
       d.project.sectionParts['fsec-Cmore'] = [{ id: 'Plast', title: 'Last' }];
-    }, /41 parts; the limit is 40/],
+    }, /41 sub-sections; the limit is 40/],
     [(d) => { delete d.project.sectionParts; }, /sectionParts: must be an object/],
-    [(d) => { d.findings[0].partText.impact.Pgone = v('x'); }, /partText\.impact\.Pgone: is not one of the section's parts/],
-    [(d) => { d.findings[0].partText.details = {}; }, /partText\.details: is not a section with parts/],
+    [(d) => { d.findings[0].partText.impact.Pgone = v('x'); }, /partText\.impact\.Pgone: is not one of the section's sub-sections/],
+    [(d) => { d.findings[0].partText.details = {}; }, /partText\.details: is not a section with sub-sections/],
     [(d) => { d.findings[0].partText.impact.Pdemo = { text: 'x' }; }, /Pdemo\.format: must be plain, code or rich/],
     [(d) => { d.findings[0].partText.impact.Pdemo.more = 1; }, /Pdemo: unknown field "more"/],
     [(d) => { delete d.findings[1].partText; }, /findings\[1\]\.partText: missing|partText: must be an object/],
-    [(d) => { d.findings[0].impact = 'x'.repeat(15000); d.findings[0].partText.impact.Ppot = v('y'.repeat(4983)); }, /impact and its parts total 20001 characters; the limit is 20000/],
-    [(d) => { d.findings[0].sectionText.Cresult01 = v('x'.repeat(19000)); d.findings[0].partText['fsec-Cresult01'].Pa = v('y'.repeat(995)); }, /fsec-Cresult01 and its parts total 20001/],
+    [(d) => { d.findings[0].impact = 'x'.repeat(15000); d.findings[0].partText.impact.Ppot = v('y'.repeat(4983)); }, /partText\.impact: this section and its sub-sections hold 20001 characters; the limit is 20000/],
+    [(d) => { d.findings[0].sectionText.Cresult01 = v('x'.repeat(19000)); d.findings[0].partText['fsec-Cresult01'].Pa = v('y'.repeat(995)); }, /partText\.fsec-Cresult01: this section and its sub-sections hold 20001/],
     [(d) => { d.project.sectionTemplates.threat = { opening: v('x'), extra: 1 }; }, /sectionTemplates\.threat: unknown field "extra"/],
-    [(d) => { d.project.sectionTemplates.impact.parts.Pgone = v('x'); }, /sectionTemplates\.impact\.parts\.Pgone: is not one of the section's parts/],
-    [(d) => { d.project.sectionTemplates.details = { opening: v('x') }; }, /sectionTemplates\.details: is not a section that can have starter text/],
+    [(d) => { d.project.sectionTemplates.impact.parts.Pgone = v('x'); }, /sectionTemplates\.impact\.parts\.Pgone: is not one of the section's sub-sections/],
+    [(d) => { d.project.sectionTemplates.details = { opening: v('x') }; }, /sectionTemplates\.details: is not a section that can have starting text/],
     [(d) => { d.project.sectionTemplates.impact.opening = v('x'.repeat(20001)); }, /opening\.text: more than 20000/],
-    [(d) => { d.project.sectionTemplates.impact.opening = v('x'.repeat(15000)); d.project.sectionTemplates.impact.parts.Ppot = v('y'.repeat(5001)); }, /starter text for this section totals 20022 characters/],
+    [(d) => { d.project.sectionTemplates.impact.opening = v('x'.repeat(15000)); d.project.sectionTemplates.impact.parts.Ppot = v('y'.repeat(5001)); }, /starting text for this section holds 20022 characters/],
     [(d) => { delete d.project.sectionTemplates; }, /sectionTemplates: must be an object/],
   ];
   for (const [change, expect] of cases) {
@@ -159,7 +159,7 @@ test('budgets count hidden values and own-section part text against the own-sect
   many.project.sectionTemplates = {};
   many.findings[0].sectionText = Object.fromEntries(many.project.findingCustomSections.map((c) => [c.id, v('x'.repeat(17000))]));
   many.findings[0].partText = { 'fsec-Cs0': { Pq: v('y'.repeat(1001)) } };
-  assert.match((await errorsOf(many)).join('\n'), /own sections and their parts total 120001 characters; the limit is 120000/);
+  assert.match((await errorsOf(many)).join('\n'), /your own sections and their sub-sections hold 120001 characters; the limit is 120000/);
   many.findings[0].partText = { 'fsec-Cs0': { Pq: v('y'.repeat(1000)) } };
   assert.deepEqual(await errorsOf(many), []);
 });
@@ -175,16 +175,16 @@ test('starter text totals at most 120,000 across sections', async () => {
   d.project.sectionTemplates.recommendation.opening = v('x'.repeat(19999));
   d.project.sectionParts.recommendation = [{ id: 'Pr', title: 'R' }];
   d.project.sectionTemplates.recommendation.parts = { Pr: v('xx') };
-  assert.match((await errorsOf(d)).join('\n'), /starter text totals 120001 characters; the limit is 120000/);
+  assert.match((await errorsOf(d)).join('\n'), /starting text holds 120001 characters in all; the limit is 120000/);
 });
 
-test('New from settings keeps the parts but not the starter text', () => {
+test('New from settings keeps the sub-sections but not the starting text', () => {
   const next = projectFromSettings(parts(), NOW);
   assert.deepEqual(next.project.sectionParts, parts().project.sectionParts);
   assert.deepEqual(next.project.sectionTemplates, {});
   assert.deepEqual(next.findings, []);
-  assert.ok(SETTINGS_KEPT.some((s) => /parts/.test(s)));
-  assert.ok(SETTINGS_DROPPED.some((s) => /starter text/.test(s)));
+  assert.ok(SETTINGS_KEPT.some((s) => /^sub-sections/.test(s)));
+  assert.ok(SETTINGS_DROPPED.some((s) => /^starting text for new findings/.test(s)));
 });
 
 test('the v10 schema adds parts, part text and starter text; the v9 schema is unchanged', async () => {
@@ -206,7 +206,7 @@ test('the v10 schema adds parts, part text and starter text; the v9 schema is un
 test('part text needs a parts list for its section (Codex 237): an empty map for a section without parts is refused', async () => {
   const d = parts();
   d.findings[1].partText = { description: {} };
-  assert.match((await errorsOf(d)).join('\n'), /partText\.description: is not a section with parts/);
+  assert.match((await errorsOf(d)).join('\n'), /partText\.description: is not a section with sub-sections/);
   // Starter text may still name a section that has no parts.
   const t = parts();
   t.project.sectionTemplates.description = { opening: v('x') };
