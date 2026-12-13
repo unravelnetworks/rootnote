@@ -235,7 +235,11 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
     await t.test('the library notice counts part text that is not kept', async () => {
       await b.evaluate(menu('save-to-library'));
       // It says first that the finding keeps its text, then names what the library copy leaves out.
-      assert.ok(await b.waitFor("/This finding keeps all its text\\. The library copy will not include:.*sub-section \"[^\"]+\" of /.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
+      assert.ok(await b.waitFor("/This finding keeps all its text\\. The library copy will not include:/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
+      // One line per section, its sub-sections grouped under it.
+      const items = await b.evaluate("[...document.querySelectorAll('dialog.confirm [data-testid=library-unkept] li')].map((li) => li.textContent)");
+      assert.ok(items.length >= 1 && items.every((x) => / sub-sections: | \(your own section\)$/.test(x)), JSON.stringify(items));
+      assert.equal(new Set(items.map((x) => x.split(' sub-sections: ')[0])).size, items.length, 'no section listed twice');
       assert.match(await b.evaluate("document.querySelector('dialog.confirm').textContent"), /put it in Description, Additional details, Impact, Threat or Recommendations first, within that field's limit/);
       await b.evaluate("document.querySelector('dialog.confirm button.secondary').click()");
     });

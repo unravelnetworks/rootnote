@@ -528,6 +528,7 @@ select.format:hover { border-color: var(--line-strong); color: var(--fg); }
 .review .warnings li { align-items: center; font-size: 14px; }
 .wdot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--warn-bg); color: #8a5a00; }
 .fails .wdot { background: var(--err-bg); color: var(--danger); }
+.wdot.neutral { background: transparent; border: 2px solid var(--line); width: 10px; height: 10px; margin: 0 6px; }
 /* Which exports a check stops, and deliberate settings shown quietly (255 item 5). */
 .review .warnings .stops { color: var(--danger); font-weight: 600; }
 .review .warnings li.choices { color: var(--muted); }

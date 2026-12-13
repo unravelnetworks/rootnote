@@ -60,6 +60,7 @@ for (const [engine, port] of [['chrome', 9601], ['firefox', 9701]]) test(`Check 
       assert.equal(v.heading, 'Some exports are stopped', 'not "Cannot export yet": Word, PDF and Markdown still work');
       assert.equal(v.stopsHeading, 'Stops an export');
       assert.deepEqual(v.stops, ['CSV']);
+      assert.equal(await b.evaluate("document.querySelector('[data-testid=check-review-heading]')"), null, 'no second heading when nothing else is listed');
     });
     assert.deepEqual(b.errors, [], 'page errors or CSP violations');
   } finally { await b.close(); }

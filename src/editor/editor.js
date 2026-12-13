@@ -2993,9 +2993,11 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const customCount = customSectionTextCount(f);
     // Code keeps its spaces, so Code holding only spaces is content too (Codex 258).
     const filled = (v) => typeof v?.text === 'string' && (v.format === 'code' ? v.text.length > 0 : v.text.trim() !== '');
+    // One line per section, sub-sections grouped under it (Marketing 258b).
     const unkept = [
-      ...doc.project.findingCustomSections.filter((c) => filled(f.sectionText?.[c.id])).map((c) => `your own section "${c.title}"`),
-      ...partKeys().flatMap((key) => partsOf(key).filter((c) => filled(f.partText?.[key]?.[c.id])).map((c) => `sub-section "${c.title}" of ${partSectionName(key)}`))];
+      ...doc.project.findingCustomSections.filter((c) => filled(f.sectionText?.[c.id])).map((c) => `${c.title} (your own section)`),
+      ...partKeys().map((key) => [key, partsOf(key).filter((c) => filled(f.partText?.[key]?.[c.id])).map((c) => c.title)])
+        .filter(([, titles]) => titles.length).map(([key, titles]) => `${partSectionName(key)} sub-sections: ${titles.join(', ')}`)];
     // What the library copy leaves out, as a short list under the question (Marketing 258).
     const customNote = customCount ? [
       h('p', {}, 'This finding keeps all its text. The library copy will not include:'),
@@ -3317,7 +3319,9 @@ ${e.title}`.toLowerCase().includes(q));
     // Each check says which outputs it stops (checklist `stops`); deliberate settings are
     // choices, shown quietly and not counted (255 item 5).
     const choices = warnings.filter((w) => w.choice);
-    const failing = warnings.filter((w) => w.stops?.length);
+    // Over the limit, Word, PDF and Markdown are refused; the CSV is checked on its own (Codex 258).
+    const overLimit = recovery ? { where: 'Project', stops: ['word', 'pdf', 'markdown'], text: `It is over the ${CAP} limit. Remove a screenshot or some text first; the notice at the top says by how much.` } : null;
+    const failing = [...(overLimit ? [overLimit] : []), ...warnings.filter((w) => w.stops?.length)];
     const tokens = warnings.filter((w) => w.kind === 'token' && !failing.includes(w));
     const review = warnings.filter((w) => !w.choice && !failing.includes(w) && !tokens.includes(w));
     const shown = [...failing, ...tokens, ...review];
@@ -3326,23 +3330,26 @@ ${e.title}`.toLowerCase().includes(q));
     const stopsText = (w) => { const names = w.stops.map((s) => OUTPUTS[s]); return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]; };
     const goLabel = (w) => (w.go === 'details' ? 'Go to Details & cover' : w.go === 'layout' ? 'Go to Sections & scoring' : 'Go to finding');
     const fix = (w, label = goLabel(w)) => w.go && h('button', { type: 'button', class: 'linkish go', 'aria-label': `${label}: ${w.where}`, onclick: () => go(w.go) }, label);
-    // The over-limit state stops Word, PDF and Markdown; the CSV is checked on its own (Codex 258).
-    const stopped = new Set([...failing.flatMap((w) => w.stops), ...(recovery ? ['word', 'pdf', 'markdown'] : [])]);
+    const stopped = new Set(failing.flatMap((w) => w.stops));
     const blocked = stopped.size === 4;
+    const available = Object.keys(OUTPUTS).filter((k) => !stopped.has(k)).map((k) => OUTPUTS[k]);
+    const stillNote = stopped.size && available.length ? ` Still available: ${available.length > 1 ? `${available.slice(0, -1).join(', ')} and ${available.at(-1)}` : available[0]}.` : '';
     return h('section', { class: 'panel review' },
       h('h1', { 'data-testid': 'review-state' }, blocked ? 'Cannot export yet' : stopped.size ? 'Some exports are stopped' : shown.length ? 'Almost ready' : 'Ready to export'),
-      recovery ? h('p', {}, `The project is over the ${CAP} limit. Remove a screenshot or some text first; the notice at the top says by how much.`) : null,
       shown.length || choices.length
         ? h('div', {}, shown.length
-          ? h('p', { class: 'sub' }, `${shown.length === 1 ? '1 thing' : `${shown.length} things`} you may want to look at. ${failing.length ? 'Those marked in red stop the exports they name; the others do not stop anything.' : 'None of them stop the export.'}${tokenNote}`)
+          ? h('p', { class: 'sub', 'data-testid': 'review-sub' }, `${shown.length === 1 ? '1 thing' : `${shown.length} things`} you may want to look at. ${failing.length ? 'Those marked in red stop the exports they name; the others do not stop anything.' : 'None of them stop the export.'}${stillNote}${tokenNote}`)
           : h('p', { class: 'sub', 'data-testid': 'warnings-none' }, 'Nothing to look at. This does not certify the report; read it before you send it.'),
           h('ul', { class: 'warnings', 'data-testid': 'warnings' },
             failing.length ? h('li', { class: 'group fails', 'data-testid': 'check-stops-heading' }, h('strong', {}, 'Stops an export')) : null,
-            ...shown.map((w) =>
+            ...shown.flatMap((w, i) => [
+            // When both kinds are listed, the ones that stop nothing get their own heading.
+            failing.length && i === failing.length ? h('li', { class: 'group', 'data-testid': 'check-review-heading' }, h('strong', {}, 'Worth a look')) : null,
             h('li', { class: failing.includes(w) ? 'fails' : '' }, h('span', { class: 'wdot', 'aria-hidden': 'true' }, icon('alert', 'icon sm')),
-              h('span', {}, h('strong', {}, w.where), ': ', w.text, failing.includes(w) ? h('span', { class: 'stops', 'data-testid': 'check-stops' }, ` ${stopsText(w)}`) : null), fix(w))),
+              h('span', {}, h('strong', {}, w.where), ': ', w.text, failing.includes(w) ? h('span', { class: 'stops', 'data-testid': 'check-stops' }, ` ${stopsText(w)}`) : null), fix(w))]),
             passedLine(warnings),
-            choices.length ? h('li', { class: 'choices', 'data-testid': 'check-choices' }, h('span', { class: 'wdot ok', 'aria-hidden': 'true' }, icon('check', 'icon sm')),
+            // A neutral marker: a setting is the tester's decision, not something checked (Marketing 258b).
+            choices.length ? h('li', { class: 'choices', 'data-testid': 'check-choices' }, h('span', { class: 'wdot neutral', 'aria-hidden': 'true' }),
               h('span', {}, h('strong', {}, 'Your settings: '), choices.map((w) => w.text).join(' ')), fix(choices[0], 'Change')) : null))
         : h('p', { class: 'sub', 'data-testid': 'warnings-none' }, 'Nothing to look at. This does not certify the report; read it before you send it.'),
       h('div', { class: 'xcard' },
@@ -3372,7 +3379,8 @@ ${e.title}`.toLowerCase().includes(q));
       !warnings.some((w) => w.kind === 'token') ? '{client} and {application} placeholders' : null,
       !has(/placeholder text/) ? 'TODO, TBD, lorem ipsum, [insert …]' : null].filter(Boolean);
     const present = [
-      !has(/no caption/) ? 'a caption on every screenshot' : null,
+      // Only when every referenced screenshot is there to be checked (Codex 258b).
+      !has(/no caption/) && !has(/is missing from the project/) ? 'a caption on every screenshot' : null,
       doc.project.sections.report.find((x) => x.key === 'contents')?.enabled ? 'a table of contents' : null].filter(Boolean);
     if (!notFound.length && !present.length) return null;
     return h('li', { class: 'passed', 'data-testid': 'checks-passed' }, h('span', { class: 'wdot ok', 'aria-hidden': 'true' }, icon('check', 'icon sm')),
