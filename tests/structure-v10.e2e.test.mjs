@@ -234,7 +234,9 @@ for (const [engine, port] of [['chrome', 9598], ['firefox', 9698]]) test(`parts,
 
     await t.test('the library notice counts part text that is not kept', async () => {
       await b.evaluate(menu('save-to-library'));
-      assert.ok(await b.waitFor("/of your own sections or sub-sections is not saved/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
+      // It says first that the finding keeps its text, then names what the library copy leaves out.
+      assert.ok(await b.waitFor("/This finding keeps all its text\\. The library copy will not include:.*sub-section \"[^\"]+\" of /.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
+      assert.match(await b.evaluate("document.querySelector('dialog.confirm').textContent"), /put it in Description, Additional details, Impact, Threat or Recommendations first, within that field's limit/);
       await b.evaluate("document.querySelector('dialog.confirm button.secondary').click()");
     });
 

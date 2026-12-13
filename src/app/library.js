@@ -178,7 +178,7 @@ export function checkLibrary(library, appVersion) {
 /** How many of a finding's own-section and part values hold text (hidden ones too): the library
  * keeps neither, and says so before saving. */
 export const customSectionTextCount = (finding) => [...Object.values(finding?.sectionText ?? {}),
-  ...Object.values(finding?.partText ?? {}).flatMap((m) => Object.values(m ?? {}))].filter((v) => typeof v?.text === 'string' && v.text.trim()).length;
+  ...Object.values(finding?.partText ?? {}).flatMap((m) => Object.values(m ?? {}))].filter((v) => typeof v?.text === 'string' && (v.format === 'code' ? v.text.length > 0 : v.text.trim() !== '')).length;
 
 /** A library entry from a project finding: everything except its id and screenshots.
  * Text is copied as typed; nothing is sanitized or anonymised. */

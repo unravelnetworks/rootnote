@@ -2988,16 +2988,27 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const STALE = 'Not saved to the library: the report or the library changed while the dialog was open.';
     const linked = libraryLinks.get(f.id);
     const existing = linked && library.entries.find((e) => e.id === linked);
-    // The library keeps a finding's own fields, not the report's custom sections: said before saving.
+    // The library keeps a finding's own fields, not the report's custom sections or sub-sections:
+    // said before saving, by name, after saying the finding itself keeps everything (255 item 6).
     const customCount = customSectionTextCount(f);
-    const customNote = customCount ? ` Its text in ${customCount} of your own sections or sub-sections is not saved: the library keeps only the finding's standard fields.` : '';
+    // Code keeps its spaces, so Code holding only spaces is content too (Codex 258).
+    const filled = (v) => typeof v?.text === 'string' && (v.format === 'code' ? v.text.length > 0 : v.text.trim() !== '');
+    const unkept = [
+      ...doc.project.findingCustomSections.filter((c) => filled(f.sectionText?.[c.id])).map((c) => `your own section "${c.title}"`),
+      ...partKeys().flatMap((key) => partsOf(key).filter((c) => filled(f.partText?.[key]?.[c.id])).map((c) => `sub-section "${c.title}" of ${partSectionName(key)}`))];
+    // What the library copy leaves out, as a short list under the question (Marketing 258).
+    const customNote = customCount ? [
+      h('p', {}, 'This finding keeps all its text. The library copy will not include:'),
+      h('ul', { class: 'unkept', 'data-testid': 'library-unkept' }, ...(unkept.length ? unkept : [`text in ${customCount} of your own sections or sub-sections`]).map((x) => h('li', {}, x))),
+      h('p', { class: 'hint' }, "To keep this text in the library, put it in Description, Additional details, Impact, Threat or Recommendations first, within that field's limit.")] : null;
+    const ask = (first) => h('div', {}, h('p', {}, first), customNote);
     let id;
     if (!existing && customCount) {
-      if (!await confirmDialog(`Save "${f.title || '(untitled)'}" to the library?${customNote}`, 'Save to library')) return;
+      if (!await confirmDialog(ask(`Save "${f.title || '(untitled)'}" to the library?`), 'Save to library')) return;
       if (stale()) { say(STALE, 'error'); return; }
     }
     if (existing) {
-      const choice = await choiceDialog(`"${existing.name}" in the library came from this finding.${customNote}`, [
+      const choice = await choiceDialog(customNote ? ask(`"${existing.name}" in the library came from this finding.`) : `"${existing.name}" in the library came from this finding.`, [
         { value: 'replace', label: 'Replace that entry' }, { value: 'new', label: 'Save as a new entry' }]);
       if (!choice) return;
       if (stale()) { say(STALE, 'error'); return; }
@@ -3303,19 +3314,36 @@ ${e.title}`.toLowerCase().includes(q));
     syncSeg();
     // one heading says where the report stands; suggestions link to the
     // place that fixes them; facts about saving sit with the actions, details on request.
-    const failing = warnings.filter((w) => /export will fail/.test(w.text));
-    const tokens = warnings.filter((w) => w.kind === 'token');
+    // Each check says which outputs it stops (checklist `stops`); deliberate settings are
+    // choices, shown quietly and not counted (255 item 5).
+    const choices = warnings.filter((w) => w.choice);
+    const failing = warnings.filter((w) => w.stops?.length);
+    const tokens = warnings.filter((w) => w.kind === 'token' && !failing.includes(w));
+    const review = warnings.filter((w) => !w.choice && !failing.includes(w) && !tokens.includes(w));
+    const shown = [...failing, ...tokens, ...review];
     const tokenNote = tokens.length ? ` ${tokens.length === 1 ? 'One item below is' : `${tokens.length} items below are`} about an unfilled {client} or {application}.` : '';
-    const fix = (w) => w.go && h('button', { type: 'button', class: 'linkish go', 'aria-label': `Fix: ${w.where}`, onclick: () => go(w.go) }, 'Fix');
-    const blocked = recovery || failing.length;
+    const OUTPUTS = { word: 'Word', pdf: 'PDF', markdown: 'Markdown', csv: 'CSV' };
+    const stopsText = (w) => { const names = w.stops.map((s) => OUTPUTS[s]); return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]; };
+    const goLabel = (w) => (w.go === 'details' ? 'Go to Details & cover' : w.go === 'layout' ? 'Go to Sections & scoring' : 'Go to finding');
+    const fix = (w, label = goLabel(w)) => w.go && h('button', { type: 'button', class: 'linkish go', 'aria-label': `${label}: ${w.where}`, onclick: () => go(w.go) }, label);
+    // The over-limit state stops Word, PDF and Markdown; the CSV is checked on its own (Codex 258).
+    const stopped = new Set([...failing.flatMap((w) => w.stops), ...(recovery ? ['word', 'pdf', 'markdown'] : [])]);
+    const blocked = stopped.size === 4;
     return h('section', { class: 'panel review' },
-      h('h1', { 'data-testid': 'review-state' }, blocked ? 'Cannot export yet' : warnings.length ? 'Almost ready' : 'Ready to export'),
+      h('h1', { 'data-testid': 'review-state' }, blocked ? 'Cannot export yet' : stopped.size ? 'Some exports are stopped' : shown.length ? 'Almost ready' : 'Ready to export'),
       recovery ? h('p', {}, `The project is over the ${CAP} limit. Remove a screenshot or some text first; the notice at the top says by how much.`) : null,
-      warnings.length
-        ? h('div', {}, h('p', { class: 'sub' }, `${warnings.length === 1 ? '1 thing' : `${warnings.length} things`} you may want to look at. ${failing.length ? 'Those marked in red stop the export; the others do not.' : 'None of them stop the export.'}${tokenNote}`),
-          h('ul', { class: 'warnings', 'data-testid': 'warnings' }, ...[...failing, ...tokens, ...warnings.filter((w) => !failing.includes(w) && !tokens.includes(w))].map((w) =>
-            h('li', { class: failing.includes(w) ? 'fails' : '' }, h('span', { class: 'wdot', 'aria-hidden': 'true' }, icon('alert', 'icon sm')), h('span', {}, h('strong', {}, w.where), ': ', w.text), fix(w))),
-            passedLine(warnings)))
+      shown.length || choices.length
+        ? h('div', {}, shown.length
+          ? h('p', { class: 'sub' }, `${shown.length === 1 ? '1 thing' : `${shown.length} things`} you may want to look at. ${failing.length ? 'Those marked in red stop the exports they name; the others do not stop anything.' : 'None of them stop the export.'}${tokenNote}`)
+          : h('p', { class: 'sub', 'data-testid': 'warnings-none' }, 'Nothing to look at. This does not certify the report; read it before you send it.'),
+          h('ul', { class: 'warnings', 'data-testid': 'warnings' },
+            failing.length ? h('li', { class: 'group fails', 'data-testid': 'check-stops-heading' }, h('strong', {}, 'Stops an export')) : null,
+            ...shown.map((w) =>
+            h('li', { class: failing.includes(w) ? 'fails' : '' }, h('span', { class: 'wdot', 'aria-hidden': 'true' }, icon('alert', 'icon sm')),
+              h('span', {}, h('strong', {}, w.where), ': ', w.text, failing.includes(w) ? h('span', { class: 'stops', 'data-testid': 'check-stops' }, ` ${stopsText(w)}`) : null), fix(w))),
+            passedLine(warnings),
+            choices.length ? h('li', { class: 'choices', 'data-testid': 'check-choices' }, h('span', { class: 'wdot ok', 'aria-hidden': 'true' }, icon('check', 'icon sm')),
+              h('span', {}, h('strong', {}, 'Your settings: '), choices.map((w) => w.text).join(' ')), fix(choices[0], 'Change')) : null))
         : h('p', { class: 'sub', 'data-testid': 'warnings-none' }, 'Nothing to look at. This does not certify the report; read it before you send it.'),
       h('div', { class: 'xcard' },
         h('h2', {}, 'Export'),
@@ -3336,15 +3364,20 @@ ${e.title}`.toLowerCase().includes(q));
 
   /** The checks that found nothing, named plainly (only ones the checklist really makes). */
   function passedLine(warnings) {
+    // The checklist is a search, not a guarantee: say what was looked for and not found, and
+    // what was looked for and is there (Marketing 258).
     const has = (re) => warnings.some((w) => re.test(w.text));
-    const ok = [
-      !has(/\[\[/) && !warnings.some((w) => w.kind === 'token') ? 'every fill-in field is filled' : null,
-      !has(/placeholder text/) ? 'no example text left (TODO, TBD, lorem ipsum, [insert …])' : null,
-      !has(/no caption/) ? 'every screenshot has a caption' : null,
-      doc.project.sections.report.find((x) => x.key === 'contents')?.enabled ? 'table of contents included' : null].filter(Boolean);
-    if (!ok.length) return null;
+    const notFound = [
+      !has(/\[\[/) ? '[[prompts]]' : null,
+      !warnings.some((w) => w.kind === 'token') ? '{client} and {application} placeholders' : null,
+      !has(/placeholder text/) ? 'TODO, TBD, lorem ipsum, [insert …]' : null].filter(Boolean);
+    const present = [
+      !has(/no caption/) ? 'a caption on every screenshot' : null,
+      doc.project.sections.report.find((x) => x.key === 'contents')?.enabled ? 'a table of contents' : null].filter(Boolean);
+    if (!notFound.length && !present.length) return null;
     return h('li', { class: 'passed', 'data-testid': 'checks-passed' }, h('span', { class: 'wdot ok', 'aria-hidden': 'true' }, icon('check', 'icon sm')),
-      h('span', {}, h('strong', {}, 'Passed: '), ok.join(' · ')));
+      h('span', {}, notFound.length ? [h('strong', {}, 'Checked and not found: '), notFound.join(', '), '. '] : null,
+        present.length ? [h('strong', {}, 'Checked and present: '), present.join('; '), '.'] : null));
   }
 
   /** Writes a file into the engagement folder; asks before replacing one. Null when the user

@@ -87,7 +87,7 @@ for (const [engine, port] of [['chrome', 9597], ['firefox', 9697]]) test(`own fi
       await b.evaluate(openFinding(0));
       assert.ok(await b.waitFor("!!document.querySelector('[data-testid=save-to-library]')", 10000));
       await b.evaluate("document.querySelector('[data-testid=save-to-library]').click()");
-      assert.ok(await b.waitFor("/not saved: the library keeps only the finding's standard fields/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
+      assert.ok(await b.waitFor("/This finding keeps all its text\\. The library copy will not include:\\s*your own section \"/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
       await b.evaluate("document.querySelector('dialog.confirm button.secondary').click()");
     });
 
