@@ -134,8 +134,8 @@ test('in recovery, clearing a pending score asks first and offers no Undo', { sk
     await b.evaluate("[...document.querySelectorAll('.navitem')].find((e) => e.textContent.includes('Check & export')).click()");
     let r = await b.evaluate(review);
     assert.equal(r.heading, 'Some exports are stopped', JSON.stringify(r));
-    assert.deepEqual(r.stops, ['Word, PDF and Markdown']);
-    assert.match(r.sub, /Still available: CSV\./);
+    assert.deepEqual(r.stops, ['Stops: Word, PDF and Markdown']);
+    assert.match(r.sub, /^1 stops an export\.( [0-9]+ worth a look\.)? CSV is still available\./);
     await b.evaluate("[...document.querySelectorAll('.navitem')].find((e) => e.textContent === 'Sections & scoring').click()");
     await b.evaluate("(() => { const s = document.querySelector('[data-testid=cvss-report-version]'); s.value = '4.0'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
     assert.ok(await b.waitFor("!!document.querySelector('dialog.confirm')"));
@@ -146,8 +146,8 @@ test('in recovery, clearing a pending score asks first and offers no Undo', { sk
     r = await b.evaluate(review);
     assert.equal(r.heading, 'Cannot export yet');
     // CVSS is hidden in this report, so the pending scores stop only the CSV; with the limit, that is all four.
-    assert.ok(r.stops.includes('Word, PDF and Markdown') && r.stops.includes('CSV'), JSON.stringify(r.stops));
-    assert.doesNotMatch(r.sub, /Still available/);
+    assert.ok(r.stops.includes('Stops: Word, PDF and Markdown') && r.stops.includes('Stops: CSV'), JSON.stringify(r.stops));
+    assert.doesNotMatch(r.sub, /still available/);
     await b.evaluate("document.querySelectorAll('.nav li.sortable .navitem')[0].click()");
 
     await t.test('Cancel keeps the old score', async () => {

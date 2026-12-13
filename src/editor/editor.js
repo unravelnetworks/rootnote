@@ -2997,7 +2997,7 @@ export function createEditor(root, { exportDocx, appVersion, maxFindings = LIMIT
     const unkept = [
       ...doc.project.findingCustomSections.filter((c) => filled(f.sectionText?.[c.id])).map((c) => `${c.title} (your own section)`),
       ...partKeys().map((key) => [key, partsOf(key).filter((c) => filled(f.partText?.[key]?.[c.id])).map((c) => c.title)])
-        .filter(([, titles]) => titles.length).map(([key, titles]) => `${partSectionName(key)} sub-sections: ${titles.join(', ')}`)];
+        .filter(([, titles]) => titles.length).map(([key, titles]) => `${partSectionName(key)} sub-sections: ${titles.map((t) => `"${t}"`).join(', ')}`)];
     // What the library copy leaves out, as a short list under the question (Marketing 258).
     const customNote = customCount ? [
       h('p', {}, 'This finding keeps all its text. The library copy will not include:'),
@@ -3333,12 +3333,17 @@ ${e.title}`.toLowerCase().includes(q));
     const stopped = new Set(failing.flatMap((w) => w.stops));
     const blocked = stopped.size === 4;
     const available = Object.keys(OUTPUTS).filter((k) => !stopped.has(k)).map((k) => OUTPUTS[k]);
-    const stillNote = stopped.size && available.length ? ` Still available: ${available.length > 1 ? `${available.slice(0, -1).join(', ')} and ${available.at(-1)}` : available[0]}.` : '';
+    const stillNote = stopped.size && available.length ? ` ${available.length > 1 ? `${available.slice(0, -1).join(', ')} and ${available.at(-1)} are` : `${available[0]} is`} still available.` : '';
+    // The summary uses the headings' own words (Marketing 258c).
+    const others = shown.length - failing.length;
+    const summary = failing.length
+      ? `${failing.length} ${failing.length === 1 ? 'stops' : 'stop'} an export.${others ? ` ${others} worth a look.` : ''}${stillNote}`
+      : `${shown.length === 1 ? '1 thing' : `${shown.length} things`} you may want to look at. None of them stop the export.`;
     return h('section', { class: 'panel review' },
       h('h1', { 'data-testid': 'review-state' }, blocked ? 'Cannot export yet' : stopped.size ? 'Some exports are stopped' : shown.length ? 'Almost ready' : 'Ready to export'),
       shown.length || choices.length
         ? h('div', {}, shown.length
-          ? h('p', { class: 'sub', 'data-testid': 'review-sub' }, `${shown.length === 1 ? '1 thing' : `${shown.length} things`} you may want to look at. ${failing.length ? 'Those marked in red stop the exports they name; the others do not stop anything.' : 'None of them stop the export.'}${stillNote}${tokenNote}`)
+          ? h('p', { class: 'sub', 'data-testid': 'review-sub' }, `${summary}${tokenNote}`)
           : h('p', { class: 'sub', 'data-testid': 'warnings-none' }, 'Nothing to look at. This does not certify the report; read it before you send it.'),
           h('ul', { class: 'warnings', 'data-testid': 'warnings' },
             failing.length ? h('li', { class: 'group fails', 'data-testid': 'check-stops-heading' }, h('strong', {}, 'Stops an export')) : null,
@@ -3346,7 +3351,7 @@ ${e.title}`.toLowerCase().includes(q));
             // When both kinds are listed, the ones that stop nothing get their own heading.
             failing.length && i === failing.length ? h('li', { class: 'group', 'data-testid': 'check-review-heading' }, h('strong', {}, 'Worth a look')) : null,
             h('li', { class: failing.includes(w) ? 'fails' : '' }, h('span', { class: 'wdot', 'aria-hidden': 'true' }, icon('alert', 'icon sm')),
-              h('span', {}, h('strong', {}, w.where), ': ', w.text, failing.includes(w) ? h('span', { class: 'stops', 'data-testid': 'check-stops' }, ` ${stopsText(w)}`) : null), fix(w))]),
+              h('span', {}, h('strong', {}, w.where), ': ', w.text, failing.includes(w) ? h('span', { class: 'stops', 'data-testid': 'check-stops' }, ` Stops: ${stopsText(w)}`) : null), fix(w))]),
             passedLine(warnings),
             // A neutral marker: a setting is the tester's decision, not something checked (Marketing 258b).
             choices.length ? h('li', { class: 'choices', 'data-testid': 'check-choices' }, h('span', { class: 'wdot neutral', 'aria-hidden': 'true' }),
