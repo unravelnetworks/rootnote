@@ -128,11 +128,26 @@ test('in recovery, clearing a pending score asks first and offers no Undo', { sk
     await b.setFile('[data-testid=open-input]', file);
     assert.ok(await b.waitFor(`${snap}.findings.length === 20`, 90000));
     assert.equal(await b.evaluate("!document.querySelector('.recovery').hidden"), true, 'migration takes it over the limit');
+    // Check & export over the limit (255 item 5, Codex 258b): Word, PDF and Markdown are stopped
+    // and named; the CSV still works, so not "Cannot export yet".
+    const review = "(() => { const v = document.querySelector('.panel.review'); return { heading: v.querySelector('[data-testid=review-state]').textContent, sub: v.querySelector('[data-testid=review-sub]')?.textContent ?? '', stops: [...v.querySelectorAll('[data-testid=check-stops]')].map((e) => e.textContent.trim()) }; })()";
+    await b.evaluate("[...document.querySelectorAll('.navitem')].find((e) => e.textContent.includes('Check & export')).click()");
+    let r = await b.evaluate(review);
+    assert.equal(r.heading, 'Some exports are stopped', JSON.stringify(r));
+    assert.deepEqual(r.stops, ['Stops: Word, PDF and Markdown']);
+    assert.match(r.sub, /^1 stops an export\.( [0-9]+ worth a look\.)? CSV is still available\./);
     await b.evaluate("[...document.querySelectorAll('.navitem')].find((e) => e.textContent === 'Sections & scoring').click()");
     await b.evaluate("(() => { const s = document.querySelector('[data-testid=cvss-report-version]'); s.value = '4.0'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
     assert.ok(await b.waitFor("!!document.querySelector('dialog.confirm')"));
     await b.evaluate("document.querySelector('dialog.confirm [data-confirm]').click()");
     assert.ok(await b.waitFor(`${snap}.project.scoring.cvssVersion === '4.0'`));
+    // Over the limit and a score pending in the other CVSS version: now every export is stopped.
+    await b.evaluate("[...document.querySelectorAll('.navitem')].find((e) => e.textContent.includes('Check & export')).click()");
+    r = await b.evaluate(review);
+    assert.equal(r.heading, 'Cannot export yet');
+    // CVSS is hidden in this report, so the pending scores stop only the CSV; with the limit, that is all four.
+    assert.ok(r.stops.includes('Stops: Word, PDF and Markdown') && r.stops.includes('Stops: CSV'), JSON.stringify(r.stops));
+    assert.doesNotMatch(r.sub, /still available/);
     await b.evaluate("document.querySelectorAll('.nav li.sortable .navitem')[0].click()");
 
     await t.test('Cancel keeps the old score', async () => {

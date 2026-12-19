@@ -23,7 +23,7 @@ export function h(tag, attrs = {}, ...children) {
 export function confirmDialog(message, confirmLabel = 'Confirm') {
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'confirm', 'aria-label': 'Confirm' },
-      h('p', {}, message),
+      typeof message === 'string' ? h('p', {}, message) : message,
       h('div', { class: 'row end' },
         h('button', { type: 'button', class: 'secondary', value: 'cancel', onclick: () => dialog.close('cancel') }, 'Cancel'),
         h('button', { type: 'button', class: 'danger', 'data-confirm': '1', onclick: () => dialog.close('ok') }, confirmLabel)));

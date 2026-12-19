@@ -57,7 +57,7 @@ Starter findings contain prompts in double brackets, such as `[[affected endpoin
 
 ## Reuse findings with the library
 
-The **Finding library** holds findings you want to use again. It is a separate file that you open and save yourself. It keeps a finding's standard fields and their formats, but not the text of your own sections or of sub-sections; Rootnote says so before saving.
+The **Finding library** holds findings you want to use again. It is a separate file that you open and save yourself. It keeps a finding's standard fields and their formats. The library copy does not include the text of your own sections or sub-sections; the finding itself keeps all its text, and Rootnote names what the copy leaves out before saving. To keep that text in the library, put it in Description, Additional details, Impact, Threat or Recommendations first.
 
 ![The Finding library with the OWASP starter tab marked 1 and Open library marked 2.](__IMG_LIBRARY__)
 

@@ -87,8 +87,23 @@ for (const [engine, port] of [['chrome', 9597], ['firefox', 9697]]) test(`own fi
       await b.evaluate(openFinding(0));
       assert.ok(await b.waitFor("!!document.querySelector('[data-testid=save-to-library]')", 10000));
       await b.evaluate("document.querySelector('[data-testid=save-to-library]').click()");
-      assert.ok(await b.waitFor("/not saved: the library keeps only the finding's standard fields/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
+      assert.ok(await b.waitFor("/This finding keeps all its text\\. The library copy will not include:.*\\(your own section\\)/.test(document.querySelector('dialog.confirm')?.textContent || '')", 10000));
+      const libCount = "[...document.querySelectorAll('.navitem')].find((e) => e.textContent.startsWith('Finding library')).textContent.replace(/[^0-9]/g, '')";
+      // Cancel saves nothing.
       await b.evaluate("document.querySelector('dialog.confirm button.secondary').click()");
+      assert.ok(await b.waitFor("!document.querySelector('dialog.confirm')", 10000));
+      assert.equal(await b.evaluate(libCount), '0');
+      // Saved once, the next save offers Replace with the same list of what is left out; Cancel keeps one entry.
+      await b.evaluate("document.querySelector('[data-testid=save-to-library]').click()");
+      assert.ok(await b.waitFor("!!document.querySelector('dialog.confirm [data-confirm]')", 10000));
+      await b.evaluate("document.querySelector('dialog.confirm [data-confirm]').click()");
+      assert.ok(await b.waitFor(`${libCount} === '1'`, 10000));
+      await b.evaluate("document.querySelector('[data-testid=save-to-library]').click()");
+      assert.ok(await b.waitFor("/came from this finding\\. *This finding keeps all its text\\./.test(document.querySelector('dialog.confirm')?.textContent || '') && !!document.querySelector('dialog.confirm [data-choice=replace]')", 10000));
+      assert.ok(await b.evaluate("document.querySelectorAll('dialog.confirm [data-testid=library-unkept] li').length >= 1"));
+      await b.evaluate("document.querySelector('dialog.confirm button.secondary').click()");
+      assert.ok(await b.waitFor("!document.querySelector('dialog.confirm')", 10000));
+      assert.equal(await b.evaluate(libCount), '1');
     });
 
     await t.test('deleting the section names the findings holding text; Undo restores section, place and text', async () => {

@@ -53,7 +53,9 @@ for (const [engine, port] of [['chrome', 9543], ['firefox', 9643]]) test(`mixed 
     await t.test('Check & export lists it as blocking, and Word, Markdown and CSV exports are refused', async () => {
       await b.evaluate("[...document.querySelectorAll('.navitem')].find((e) => e.textContent.includes('Check & export')).click()");
       assert.equal(await b.evaluate("document.querySelector('[data-testid=review-state]').textContent"), 'Cannot export yet');
-      assert.match(await b.evaluate("document.querySelector('.warnings li.fails').textContent"), /CVSS 3\.1 assessment pending \(it has a CVSS 4\.0 score\)\. Apply a CVSS 3\.1 assessment or clear its score; until then, export will fail/);
+      // Every output carries CVSS here, so all four are stopped: the row says which, under one heading.
+      assert.equal(await b.evaluate("document.querySelector('[data-testid=check-stops-heading]').textContent"), 'Stops an export');
+      assert.match(await b.evaluate("document.querySelector('.warnings li.fails:not(.group)').textContent"), /CVSS 3\.1 assessment pending \(it has a CVSS 4\.0 score\)\. Apply a CVSS 3\.1 assessment or clear its score\. Stops: Word, PDF, Markdown and CSV/);
       for (const id of ['export', 'export-markdown', 'export-csv']) {
         await b.evaluate(`document.querySelector('[data-testid=${id}]').click()`);
         assert.ok(await b.waitFor("/Not exported: 1 finding is scored in another CVSS version/.test(document.querySelector('.status').textContent)"), `${id}: ${await status()}`);

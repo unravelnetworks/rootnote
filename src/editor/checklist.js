@@ -1,7 +1,9 @@
-// Pre-export warnings. They certify nothing. Most never block export; those whose text says
-// "export will fail" do (a missing screenshot, a CVSS score in another version than the
-// report's while CVSS is shown). `go` names the view that fixes each one: 'details', 'layout'
-// or a finding id.
+// Pre-export warnings. They certify nothing. Most never stop an export; those that do say which
+// in `stops` ('word', 'pdf', 'markdown', 'csv'): a missing screenshot stops Word, PDF and
+// Markdown; a CVSS score in another version than the report's stops every output that carries
+// CVSS (all four when the report shows CVSS, only the CSV when it does not). `choice` marks a
+// deliberate setting (a hidden section), shown quietly and not counted. `go` names the view that
+// fixes each one: 'details', 'layout' or a finding id.
 import { resolveFindingPrefix, screenshotRefs } from '../app/project.js';
 import { countPrompts } from '../app/starter-library.js';
 import { tokensIn, richTokensIn } from '../app/name-tokens.js';
@@ -34,7 +36,8 @@ export function checklist(doc) {
   if (enabled('report', 'scope') && !(p.scope || '').trim()) warnings.push({ where: 'Details & cover', go: 'details', text: 'Scope is empty.' });
   if (!doc.findings.length) warnings.push({ where: 'Findings', text: 'The report has no findings.' });
   const hidden = [...p.sections.report, ...p.sections.finding].filter((s) => !s.enabled).map((s) => s.label);
-  if (hidden.length) warnings.push({ where: 'Sections & scoring', go: 'layout', text: `Hidden in the report: ${hidden.join(', ')}. Their content stays saved.` });
+  // A deliberate setting, not a problem: shown quietly as a choice, never counted (255 item 5).
+  if (hidden.length) warnings.push({ where: 'Sections & scoring', go: 'layout', choice: true, text: `${hidden.join(', ')} ${hidden.length > 1 ? 'are' : 'is'} hidden in the report. ${hidden.length > 1 ? 'Their' : 'Its'} content stays saved.` });
 
   const images = new Map(doc.images.map((im) => [im.id, im]));
   // Each value is text or [text, format]. Formatted (rich) text is checked as typed and as it
@@ -75,9 +78,11 @@ export function checklist(doc) {
     // A score in another CVSS version than the report's must be rescored or cleared: the report
     // would otherwise mix scores that cannot be compared. The CSV always holds CVSS scores.
     if (f.cvss && cvssVersion(f.cvss) !== reportCvssVersion(doc)) {
-      warnings.push({ where, go: f.id, text: mode.endsWith('cvss')
-        ? `CVSS ${reportCvssVersion(doc)} assessment pending (it has a CVSS ${cvssVersion(f.cvss)} score). Apply a CVSS ${reportCvssVersion(doc)} assessment or clear its score; until then, export will fail.`
-        : `Has a CVSS ${cvssVersion(f.cvss)} vector, but this report uses CVSS ${reportCvssVersion(doc)}. CVSS is hidden in the report; Findings as CSV is refused until you rescore or clear it.` });
+      // The outputs that refuse are the ones that carry CVSS (cvssExportProblem): all of them when
+      // the report shows CVSS, only the CSV when it does not.
+      warnings.push({ where, go: f.id, stops: mode.endsWith('cvss') ? ['word', 'pdf', 'markdown', 'csv'] : ['csv'], text: mode.endsWith('cvss')
+        ? `CVSS ${reportCvssVersion(doc)} assessment pending (it has a CVSS ${cvssVersion(f.cvss)} score). Apply a CVSS ${reportCvssVersion(doc)} assessment or clear its score.`
+        : `Has a CVSS ${cvssVersion(f.cvss)} vector, but this report uses CVSS ${reportCvssVersion(doc)}. CVSS is hidden in the report; rescore or clear it.` });
     }
     if (enabled('finding', 'assets') && !(f.affectedAssets || []).length) warnings.push({ where, go: f.id, text: `${label('assets')} is empty.` });
     for (const key of ['description', 'impact', 'recommendation']) {
@@ -92,7 +97,7 @@ export function checklist(doc) {
     }
     for (const { imageId: id } of refs) {
       const im = images.get(id);
-      if (!im) warnings.push({ where, go: f.id, text: `Screenshot ${id} is missing from the project; export will fail.` });
+      if (!im) warnings.push({ where, go: f.id, stops: ['word', 'pdf', 'markdown'], text: `Screenshot ${id} is missing from the project.` });
       else if (!im.caption.trim()) warnings.push({ where, go: f.id, text: `Screenshot ${id} has no caption.` });
     }
     const detailsText = (f.details || []).filter((b) => b.type === 'text').map((b) => b.text);
